@@ -20,6 +20,22 @@ export async function leerNegocio(): Promise<Negocio> {
   }
 }
 
+export function negocioListo(n: Negocio) {
+  return n.nombre.trim().length > 0;
+}
+
+/** true si ya hay nombre. null si no se pudo leer, para no mandar al onboarding por un fallo. */
+export async function negocioConfigurado(): Promise<boolean | null> {
+  try {
+    const res = await fetch('/api/negocio', { cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return negocioListo({ ...VACIO, ...data });
+  } catch {
+    return null;
+  }
+}
+
 export async function guardarNegocio(n: Negocio) {
   await apiSend('/api/negocio', 'POST', {
     nombre: n.nombre.trim(),

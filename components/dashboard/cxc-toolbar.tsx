@@ -21,7 +21,7 @@ export function CxcToolbar({
           value={q}
           onChange={(e) => onQ(e.target.value)}
           placeholder="Buscar cliente..."
-          className="h-9 w-[240px] rounded-xl border border-white/10 bg-[#0B1220] px-3 text-[12px] text-white placeholder:text-white/60 outline-none"
+          className="h-9 w-[240px] rounded-xl border border-white/10 bg-surface px-3 text-[12px] text-white placeholder:text-white/60 outline-none"
         />
         <button className="h-9 px-3 rounded-xl border border-white/10 text-[12px] text-white flex items-center gap-2">
           Estado <CxcChevron />

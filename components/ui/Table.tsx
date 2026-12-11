@@ -9,7 +9,7 @@ export function Table({
 }) {
   return (
     <div
-      className={`bg-surface border border-[rgb(var(--ds-color-border)_/_var(--ds-border-opacity))] rounded-ds-xl overflow-hidden ${className}`}
+      className={`glass-card overflow-hidden ${className}`}
     >
       <table className="w-full text-footnote text-foreground">{children}</table>
     </div>
@@ -17,7 +17,7 @@ export function Table({
 }
 
 export function TableHeader({ children }: { children: ReactNode }) {
-  return <thead className="bg-surface-raised text-muted">{children}</thead>;
+  return <thead className="glass-strip text-muted">{children}</thead>;
 }
 
 export function TableBody({ children }: { children: ReactNode }) {

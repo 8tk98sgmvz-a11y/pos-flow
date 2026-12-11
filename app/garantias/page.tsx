@@ -44,7 +44,7 @@ export default function GarantiasPage() {
   }, [rows, q]);
 
   return (
-    <div className="min-h-screen bg-[#070B14] text-white p-5">
+    <div className="min-h-screen bg-background text-white p-5">
       <Link href="/" className="text-[12px] text-slate-400">← Resumen</Link>
       <h1 className="text-[24px] font-semibold mt-1">Garantías</h1>
       <p className="text-[13px] text-slate-400 mb-4">{rows.length} registradas · 30 días al vender con código</p>
@@ -53,7 +53,7 @@ export default function GarantiasPage() {
         value={q}
         onChange={(e) => setQ(e.target.value)}
         placeholder="Pega el código / IMEI del cliente"
-        className="h-10 w-full max-w-md mb-4 rounded-lg bg-[#0B1220] border border-white/10 px-3 text-[13px]"
+        className="h-10 w-full max-w-md mb-4 rounded-lg bg-surface border border-white/10 px-3 text-[13px]"
       />
 
       {exacta && (
@@ -74,7 +74,7 @@ export default function GarantiasPage() {
         <p className="text-[13px] text-amber-400 mb-4">Ese código no tiene garantía registrada.</p>
       )}
 
-      <div className="bg-[#0B1220] border border-white/10 rounded-2xl p-4">
+      <div className="bg-surface border border-white/10 rounded-2xl p-4">
         <table className="w-full text-[13px]">
           <thead className="text-slate-400">
             <tr>

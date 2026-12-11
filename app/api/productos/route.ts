@@ -1,12 +1,16 @@
 import { NextResponse } from 'next/server';
+import { exigirCuentaId } from '@/lib/cuenta';
 import { all, get, run } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
+    const cuentaId = await exigirCuentaId();
+    if (cuentaId instanceof NextResponse) return cuentaId;
     const rows = await all(
-      'SELECT id, nombre, precio, costo, stock, sku, "createdAt" FROM productos ORDER BY "createdAt" DESC'
+      'SELECT id, nombre, precio, costo, stock, sku, "createdAt" FROM productos WHERE "cuentaId" = ? ORDER BY "createdAt" DESC',
+      [cuentaId]
     );
     return NextResponse.json(rows);
   } catch (e) {
@@ -16,6 +20,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const cuentaId = await exigirCuentaId();
+    if (cuentaId instanceof NextResponse) return cuentaId;
     const body = await request.json();
     const id = body.id || `p-${Date.now()}`;
     const nombre = String(body.nombre || '').trim();
@@ -30,17 +36,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: 'Nombre obligatorio' }, { status: 400 });
     }
 
-    const existing = await get('SELECT id FROM productos WHERE id = ?', [id]);
+    const existing = await get('SELECT id FROM productos WHERE id = ? AND "cuentaId" = ?', [id, cuentaId]);
     if (existing) {
       await run(
-        `UPDATE productos SET nombre = ?, precio = ?, costo = ?, stock = ?, sku = ?, imagen = ? WHERE id = ?`,
-        [nombre, precio, costo, stock, sku, imagen, id]
+        `UPDATE productos SET nombre = ?, precio = ?, costo = ?, stock = ?, sku = ?, imagen = ? WHERE id = ? AND "cuentaId" = ?`,
+        [nombre, precio, costo, stock, sku, imagen, id, cuentaId]
       );
     } else {
       await run(
-        `INSERT INTO productos (id, nombre, precio, costo, stock, sku, imagen, "createdAt")
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [id, nombre, precio, costo, stock, sku, imagen, createdAt]
+        `INSERT INTO productos (id, nombre, precio, costo, stock, sku, imagen, "createdAt", "cuentaId")
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, nombre, precio, costo, stock, sku, imagen, createdAt, cuentaId]
       );
     }
 

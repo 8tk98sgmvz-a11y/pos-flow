@@ -14,8 +14,7 @@ const nav = [
   { href: "/pos", label: "POS", icon: ShoppingBag },
   { href: "/", label: "Resumen", icon: LayoutDashboard },
   { href: "/arqueo", label: "Arqueo", icon: Banknote },
-  { href: "/cuentas-por-cobrar", label: "Fiados", icon: Wallet },
-  { href: "/cuentas-por-pagar", label: "Por pagar", icon: Wallet },
+  { href: "/cuentas", label: "Cuentas", icon: Wallet },
 ];
 
 

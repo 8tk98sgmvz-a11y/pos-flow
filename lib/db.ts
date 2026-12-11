@@ -1,24 +1,8 @@
 import { neonConfig, Pool, type PoolClient } from '@neondatabase/serverless';
 import ws from 'ws';
+import { hashClave } from '@/lib/clave';
 
 neonConfig.webSocketConstructor = ws;
-
-const TABLES = [
-  'ventas',
-  'gastos',
-  'ingresos',
-  'productos',
-  'cuentas_por_cobrar',
-  'cuentas_por_pagar',
-  'arqueos',
-  'venta_items',
-  'unidades',
-  'garantias',
-  'pedidos',
-  'negocio',
-  'conciliacion_ids',
-  'conciliacion_matches',
-] as const;
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS ventas (
@@ -135,7 +119,76 @@ const SCHEMA = [
   `INSERT INTO negocio (id, nombre, ruc, whatsapp, yape)
    VALUES (1, '', '', '', '')
    ON CONFLICT (id) DO NOTHING`,
+  `CREATE TABLE IF NOT EXISTS cuentas (
+    id TEXT PRIMARY KEY,
+    correo TEXT NOT NULL UNIQUE,
+    clave TEXT NOT NULL,
+    nombre TEXT NOT NULL DEFAULT '',
+    ruc TEXT NOT NULL DEFAULT '',
+    whatsapp TEXT NOT NULL DEFAULT '',
+    yape TEXT NOT NULL DEFAULT '',
+    "createdAt" TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS sesiones (
+    token TEXT PRIMARY KEY,
+    "cuentaId" TEXT NOT NULL,
+    "createdAt" TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS transferencias (
+    id TEXT PRIMARY KEY,
+    "createdAt" TEXT NOT NULL,
+    origen TEXT NOT NULL,
+    destino TEXT NOT NULL,
+    sku TEXT NOT NULL DEFAULT '',
+    codigo TEXT NOT NULL DEFAULT '',
+    cantidad DOUBLE PRECISION NOT NULL DEFAULT 1,
+    nota TEXT NOT NULL DEFAULT '',
+    estado TEXT NOT NULL DEFAULT 'COMPLETADA'
+  )`,
+  `CREATE TABLE IF NOT EXISTS descuentos (
+    id TEXT PRIMARY KEY,
+    "createdAt" TEXT NOT NULL,
+    nombre TEXT NOT NULL,
+    tipo TEXT NOT NULL DEFAULT 'PCT',
+    valor DOUBLE PRECISION NOT NULL DEFAULT 0,
+    activo INTEGER NOT NULL DEFAULT 1,
+    nota TEXT NOT NULL DEFAULT ''
+  )`,
+  `CREATE TABLE IF NOT EXISTS tarjetas_regalo (
+    id TEXT PRIMARY KEY,
+    "createdAt" TEXT NOT NULL,
+    codigo TEXT NOT NULL,
+    saldo DOUBLE PRECISION NOT NULL DEFAULT 0,
+    estado TEXT NOT NULL DEFAULT 'ACTIVA',
+    nota TEXT NOT NULL DEFAULT ''
+  )`,
+  `CREATE TABLE IF NOT EXISTS etiquetas (
+    id TEXT PRIMARY KEY,
+    "createdAt" TEXT NOT NULL,
+    nombre TEXT NOT NULL,
+    usos INTEGER NOT NULL DEFAULT 0
+  )`,
 ];
+
+const TENANT_TABLES = [
+  'ventas',
+  'gastos',
+  'ingresos',
+  'productos',
+  'cuentas_por_cobrar',
+  'cuentas_por_pagar',
+  'arqueos',
+  'venta_items',
+  'unidades',
+  'garantias',
+  'pedidos',
+  'conciliacion_ids',
+  'conciliacion_matches',
+  'transferencias',
+  'descuentos',
+  'tarjetas_regalo',
+  'etiquetas',
+] as const;
 
 let pool: Pool | null = null;
 let schemaReady: Promise<void> | null = null;
@@ -167,6 +220,38 @@ export async function ensureSchema() {
       try {
         for (const statement of SCHEMA) {
           await client.query(statement);
+        }
+        for (const table of TENANT_TABLES) {
+          await client.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS "cuentaId" TEXT`);
+        }
+        await client.query(`ALTER TABLE ventas ADD COLUMN IF NOT EXISTS cliente TEXT`);
+        await client.query(`ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS contacto TEXT`);
+        await client.query(`ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS descuento DOUBLE PRECISION DEFAULT 0`);
+        await client.query(`ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS envio DOUBLE PRECISION DEFAULT 0`);
+        await client.query(`ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS impuesto DOUBLE PRECISION DEFAULT 0`);
+        await client.query(`ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS notas TEXT`);
+        await client.query(`ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS etiquetas TEXT`);
+        await client.query(`ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS mercado TEXT`);
+        await client.query(
+          `CREATE UNIQUE INDEX IF NOT EXISTS etiquetas_cuenta_nombre ON etiquetas ("cuentaId", lower(nombre))`
+        );
+        await client.query(
+          `INSERT INTO cuentas (id, correo, clave, nombre, ruc, whatsapp, yape, "createdAt")
+           SELECT 'cuenta-inicial', 'tienda', $1,
+                  COALESCE(n.nombre, ''),
+                  COALESCE(n.ruc, ''),
+                  COALESCE(n.whatsapp, ''),
+                  COALESCE(n.yape, ''),
+                  $2
+           FROM (SELECT 1) AS seed
+           LEFT JOIN negocio n ON n.id = 1
+           ON CONFLICT (id) DO NOTHING`,
+          [hashClave('retailos'), new Date().toISOString()]
+        );
+        for (const table of TENANT_TABLES) {
+          await client.query(
+            `UPDATE ${table} SET "cuentaId" = 'cuenta-inicial' WHERE "cuentaId" IS NULL`
+          );
         }
       } finally {
         client.release();
@@ -250,30 +335,35 @@ function quoteIdent(name: string) {
   return `"${name}"`;
 }
 
-export async function dumpDatabase() {
+export async function dumpDatabase(cuentaId: string) {
   await ensureSchema();
   const data: Record<string, Record<string, unknown>[]> = {};
-  for (const table of TABLES) {
-    data[table] = await all(`SELECT * FROM ${table}`);
+  for (const table of TENANT_TABLES) {
+    data[table] = await all(`SELECT * FROM ${table} WHERE "cuentaId" = ?`, [cuentaId]);
   }
+  const perfil = await get<Record<string, unknown>>(
+    'SELECT nombre, ruc, whatsapp, yape FROM cuentas WHERE id = ?',
+    [cuentaId]
+  );
+  data.negocio = perfil ? [perfil] : [];
   return data;
 }
 
-export async function restoreDatabase(input: unknown) {
+export async function restoreDatabase(input: unknown, cuentaId: string) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw new Error('El backup tiene que ser un objeto JSON');
   }
   const data = input as Record<string, unknown>;
   await transaction(async (tx) => {
-    for (const table of [...TABLES].reverse()) {
-      await tx.run(`DELETE FROM ${table}`);
+    for (const table of [...TENANT_TABLES].reverse()) {
+      await tx.run(`DELETE FROM ${table} WHERE "cuentaId" = ?`, [cuentaId]);
     }
-    for (const table of TABLES) {
+    for (const table of TENANT_TABLES) {
       const rows = data[table];
       if (!Array.isArray(rows)) continue;
       for (const row of rows) {
         if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
-        const record = row as Record<string, unknown>;
+        const record: Record<string, unknown> = { ...(row as Record<string, unknown>), cuentaId };
         const keys = Object.keys(record);
         if (keys.length === 0) continue;
         const cols = keys.map(quoteIdent).join(', ');
@@ -283,6 +373,20 @@ export async function restoreDatabase(input: unknown) {
           keys.map((key) => record[key] ?? null)
         );
       }
+    }
+    const perfil = Array.isArray(data.negocio) ? data.negocio[0] : null;
+    if (perfil && typeof perfil === 'object' && !Array.isArray(perfil)) {
+      const row = perfil as Record<string, unknown>;
+      await tx.run(
+        `UPDATE cuentas SET nombre = ?, ruc = ?, whatsapp = ?, yape = ? WHERE id = ?`,
+        [
+          String(row.nombre || ''),
+          String(row.ruc || ''),
+          String(row.whatsapp || ''),
+          String(row.yape || ''),
+          cuentaId,
+        ]
+      );
     }
   });
 }

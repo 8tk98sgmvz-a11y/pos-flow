@@ -1,86 +1,85 @@
 import { Button, Card, Text } from '@/components/ui';
 import { PosCartLine } from './pos-cart-line';
-import { PosEfectivoRecibido } from './pos-efectivo-recibido';
-import { PosPaymentMethods } from './pos-payment-methods';
-import { PosTotals } from './pos-totals';
+import { PosCheckout } from './pos-checkout';
+import type { PosCheckoutProps } from './pos-checkout-props';
+import { PosVentaRapida } from './pos-venta-rapida';
+import { PosVentasHoy, type VentaHoy } from './pos-ventas-hoy';
 
-type CartLine = { id: string; nombre: string; quantity: number; precio: number };
+type Linea = { id: string; nombre: string; quantity: number; precio: number };
 
 export function PosCart({
   carrito,
-  total,
-  metodoPago,
-  onMetodoPago,
-  onFiado,
-  recibido,
-  onRecibido,
-  efectivoCorto,
-  rec,
-  vuelto,
-  onCobrar,
-  showReprint,
-  onReprint,
+  onMas,
+  onMenos,
+  rapidaOpen,
+  onAbrirRapida,
+  onCerrarRapida,
+  rapidaMonto,
+  rapidaNota,
+  onRapidaMonto,
+  onRapidaNota,
+  onAgregarRapida,
+  ventasHoy,
+  onAnular,
+  onDetalle,
+  ...pago
 }: {
-  carrito: CartLine[];
-  total: number;
-  metodoPago: string;
-  onMetodoPago: (m: string) => void;
-  onFiado: () => void;
-  recibido: string;
-  onRecibido: (v: string) => void;
-  efectivoCorto: boolean;
-  rec: number;
-  vuelto: number;
-  onCobrar: () => void;
-  showReprint: boolean;
-  onReprint: () => void;
-}) {
+  carrito: Linea[];
+  onMas: (id: string) => void;
+  onMenos: (id: string) => void;
+  rapidaOpen: boolean;
+  onAbrirRapida: () => void;
+  onCerrarRapida: () => void;
+  rapidaMonto: string;
+  rapidaNota: string;
+  onRapidaMonto: (v: string) => void;
+  onRapidaNota: (v: string) => void;
+  onAgregarRapida: () => void;
+  ventasHoy: VentaHoy[];
+  onAnular: (id: string) => void;
+  onDetalle: (v: VentaHoy) => void;
+} & Omit<PosCheckoutProps, 'vacio'>) {
   return (
-    <Card className="p-4 lg:sticky lg:top-[4.5rem]">
+    <Card className="w-full rounded-2xl border border-[#E3E3E3] bg-white p-4 shadow-none lg:sticky lg:top-[4.5rem]">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <Text variant="headline">Carrito</Text>
+        <Button variant="secondary" className="h-8 px-2.5 text-[12px]" onClick={onAbrirRapida}>
+          Venta rápida
+        </Button>
+      </div>
+
+      {rapidaOpen ? (
+        <PosVentaRapida
+          monto={rapidaMonto}
+          nota={rapidaNota}
+          onMonto={onRapidaMonto}
+          onNota={onRapidaNota}
+          onAgregar={onAgregarRapida}
+          onCerrar={onCerrarRapida}
+        />
+      ) : null}
+
       {carrito.length === 0 ? (
-        <Text variant="caption" className="mb-ds-3">
+        <Text variant="caption" className="mb-3">
           Toca un producto
         </Text>
       ) : (
-        <div className="space-y-2 mb-4">
+        <div className="mb-4 space-y-2">
           {carrito.map((item) => (
             <PosCartLine
               key={item.id}
               nombre={item.nombre}
               quantity={item.quantity}
               precio={item.precio}
+              onMas={() => onMas(item.id)}
+              onMenos={() => onMenos(item.id)}
             />
           ))}
         </div>
       )}
 
-      <PosTotals total={total} />
-      <PosPaymentMethods metodoPago={metodoPago} onMetodoPago={onMetodoPago} onFiado={onFiado} />
-
-      {metodoPago === 'Efectivo' && (
-        <PosEfectivoRecibido
-          recibido={recibido}
-          onRecibido={onRecibido}
-          total={total}
-          efectivoCorto={efectivoCorto}
-          rec={rec}
-          vuelto={vuelto}
-        />
-      )}
-
-      <Button
-        variant="primary"
-        className="w-full h-11 mt-4"
-        onClick={onCobrar}
-        disabled={carrito.length === 0 || efectivoCorto}
-      >
-        {efectivoCorto ? 'Falta efectivo' : 'Cobrar'}
-      </Button>
-      {showReprint && (
-        <Button variant="ghost" className="w-full h-9 mt-2 text-xs" onClick={onReprint}>
-          Reimprimir
-        </Button>
-      )}
+      <PosCheckout {...pago} vacio={carrito.length === 0} />
+      <PosVentasHoy ventas={ventasHoy} onAnular={onAnular} onDetalle={onDetalle} />
     </Card>
   );
 }

@@ -5,6 +5,10 @@ export type Resumen = {
   cajon: number;
   digitalHoy: number;
   ventasHoy: number;
+  ventasMontoHoy: number;
+  entradasHoy: number;
+  salidasHoy: number;
+  saldoDisponible: number;
   fiadosHoy: number;
   arqueoHoy: { declarado: number; diferencia: number } | null;
   cxcTotal: number;
@@ -24,6 +28,10 @@ export const emptyResumen: Resumen = {
   cajon: 0,
   digitalHoy: 0,
   ventasHoy: 0,
+  ventasMontoHoy: 0,
+  entradasHoy: 0,
+  salidasHoy: 0,
+  saldoDisponible: 0,
   fiadosHoy: 0,
   arqueoHoy: null,
   cxcTotal: 0,
@@ -46,8 +54,11 @@ export function aplicarPendientes(base: Resumen, pendientes: VentaLigera[]): Res
       continue;
     }
     next.ventasHoy += 1;
+    next.ventasMontoHoy = money(next.ventasMontoHoy + monto);
+    next.entradasHoy = money(next.entradasHoy + monto);
     if (esDigital(p.canal)) next.digitalHoy = money(next.digitalHoy + monto);
     else next.cajon = money(next.cajon + monto);
+    next.saldoDisponible = money(next.cajon + next.digitalHoy);
   }
   return next;
 }
@@ -82,6 +93,10 @@ export async function fetchResumen(): Promise<Resumen | null> {
       cajon: Number(json.cajon || 0),
       digitalHoy: Number(json.digitalHoy || 0),
       ventasHoy: Number(json.ventasHoy || 0),
+      ventasMontoHoy: Number(json.ventasMontoHoy || 0),
+      entradasHoy: Number(json.entradasHoy || 0),
+      salidasHoy: Number(json.salidasHoy || 0),
+      saldoDisponible: Number(json.saldoDisponible || 0),
       fiadosHoy: Number(json.fiadosHoy || 0),
       arqueoHoy: json.arqueoHoy
         ? {

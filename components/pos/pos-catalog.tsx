@@ -25,32 +25,29 @@ export function PosCatalog<T extends CatalogProduct>({
   searchTerm: string;
   onSearchChange: (v: string) => void;
   onSearchKeyDown: (e: KeyboardEvent<HTMLInputElement>) => void;
-  productos: T[];
+  productos: readonly T[];
   onAdd: (prod: T) => void;
   onRestock: (prod: T) => void;
 }) {
   return (
-    <div className="lg:col-span-2">
-      <PosSearch
-        ref={searchRef}
-        value={searchTerm}
-        onChange={onSearchChange}
-        onKeyDown={onSearchKeyDown}
-      />
-      <PosProductGrid>
-        {productos.map((prod) => (
-          <PosProductCard
-            key={prod.id}
-            nombre={prod.nombre}
-            precio={prod.precio}
-            costo={prod.costo}
-            stock={prod.stock}
-            sku={prod.sku}
-            onAdd={() => onAdd(prod)}
-            onRestock={() => onRestock(prod)}
-          />
-        ))}
-      </PosProductGrid>
+    <div className="min-w-0 lg:col-span-2">
+      <PosSearch ref={searchRef} value={searchTerm} onChange={onSearchChange} onKeyDown={onSearchKeyDown} />
+      {productos.length === 0 ? (
+        <p className="py-8 text-center text-[13px] text-muted">Sin productos. Usa + Producto.</p>
+      ) : (
+        <PosProductGrid>
+          {productos.map((prod) => (
+            <PosProductCard
+              key={prod.id}
+              nombre={prod.nombre}
+              precio={prod.precio}
+              stock={prod.stock}
+              onAdd={() => onAdd(prod)}
+              onRestock={() => onRestock(prod)}
+            />
+          ))}
+        </PosProductGrid>
+      )}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 @import "./tokens.css";
+@import "../styles/glass-tokens.css";
 
 @tailwind base;
 @tailwind components;
@@ -11,4 +12,147 @@ body {
 
 body {
   @apply bg-background text-foreground antialiased font-sans;
+}
+
+@layer base {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  .bolsillo-fila {
+    background-color: #ffffff;
+    border: 1px solid #e3e3e3;
+  }
+
+  .bolsillo-fila:hover,
+  .bolsillo-fila:active {
+    background-color: #f1f2f4;
+  }
+
+  .bolsillo-fila-activa {
+    box-shadow: inset 0 0 0 1px #1a1a1a;
+  }
+
+  .bolsillo-fila-efectivo {
+    background-color: rgba(0, 128, 96, 0.05);
+  }
+
+  .bolsillo-fila-yape {
+    background-color: rgba(192, 38, 211, 0.05);
+  }
+
+  .bolsillo-fila-plin {
+    background-color: rgba(14, 165, 233, 0.05);
+  }
+
+  .bolsillo-fila-banco {
+    background-color: rgba(44, 110, 203, 0.05);
+  }
+
+  .bolsillo-campo {
+    overflow: hidden;
+  }
+
+  .bolsillo-icon {
+    background: linear-gradient(145deg, #f3f3f3, #e3e3e3);
+  }
+
+  .flujo-campo {
+    border-radius: 16px;
+    border: 1px solid #e3e3e3;
+    background: #fff;
+    box-shadow: none;
+  }
+
+  .flujo-campo:hover {
+    background: #fafafa;
+  }
+
+  .flujo-campo-abierto {
+    border-color: #1a1a1a;
+    box-shadow: 0 0 0 1px #1a1a1a;
+  }
+
+  .flujo-menu {
+    border-radius: 16px;
+    border: 1px solid #e3e3e3;
+    background: #fff;
+    box-shadow: var(--ds-shadow-md);
+  }
+
+  /* Aislamiento PC vs App: solo uno visible por breakpoint */
+  .shell-root {
+    min-width: 0;
+  }
+
+  @media (max-width: 767px) {
+    .pc-shell-sidebar,
+    .pc-shell-topbar {
+      display: none !important;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .app-shell-dock,
+    .app-shell-topbar {
+      display: none !important;
+    }
+  }
+
+  /* Floating capsule dock (App) */
+  .nav-dock {
+    pointer-events: none;
+  }
+
+  .nav-dock-inner {
+    pointer-events: auto;
+  }
+
+  .nav-pill-bar {
+    border-radius: 9999px;
+    border: 1px solid #e3e3e3;
+    background: #ffffff;
+    box-shadow: 0 4px 16px rgba(26, 26, 26, 0.08);
+    padding: 0.25rem;
+  }
+
+  .nav-pill-item {
+    border-radius: 9999px;
+    color: #616161;
+    transition: background 140ms ease, color 140ms ease;
+  }
+
+  .nav-pill-item:hover {
+    color: #1a1a1a;
+    background: #f1f2f4;
+  }
+
+  .nav-pill-item-activa {
+    color: #1a1a1a;
+    background: #f1f2f4;
+  }
+
+  .nav-pill-item-activa:hover {
+    color: #1a1a1a;
+    background: #f1f2f4;
+  }
+
+  .nav-dock-circle {
+    display: inline-flex;
+    height: 2.75rem;
+    width: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    border: 1px solid #e3e3e3;
+    background: #ffffff;
+    color: #1a1a1a;
+    box-shadow: 0 4px 16px rgba(26, 26, 26, 0.08);
+  }
+
+  .nav-dock-circle:hover {
+    background: #f1f2f4;
+  }
 }

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 export function CxcTable({ children }: { children: ReactNode }) {
   return (
-    <div className="col-span-8 bg-[#0B1220] border border-white/10 rounded-2xl overflow-hidden">
+    <div className="col-span-8 bg-surface border border-white/10 rounded-2xl overflow-hidden">
       <table className="w-full text-[12px] text-white">
         <thead>
           <tr className="border-b border-white/10">

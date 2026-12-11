@@ -1,3 +1,4 @@
+import { esGastoOperativo } from '@/lib/flujo/naturaleza';
 import { esFiado, money, pct } from '@/lib/money';
 
 export type ResumenPnl = {
@@ -23,14 +24,16 @@ async function fetchArr<T>(url: string): Promise<T[]> {
 export async function resumenPnl(): Promise<ResumenPnl> {
   const [ventas, caja] = await Promise.all([
     fetchArr<{ montoTotal?: number; costoTotal?: number; canal?: string }>('/api/ventas'),
-    fetchArr<{ monto?: number; tipo?: string }>('/api/caja'),
+    fetchArr<{ monto?: number; tipo?: string; descripcion?: string }>('/api/caja'),
   ]);
 
   const cobradas = ventas.filter((v) => !esFiado(v.canal));
   const ventasT = money(cobradas.reduce((a, v) => a + Number(v.montoTotal || 0), 0));
   const costo = money(cobradas.reduce((a, v) => a + Number(v.costoTotal || 0), 0));
   const gastos = money(
-    caja.filter((x) => x.tipo === 'gasto').reduce((a, g) => a + Number(g.monto || 0), 0)
+    caja
+      .filter((x) => esGastoOperativo(x.descripcion, x.tipo))
+      .reduce((a, g) => a + Number(g.monto || 0), 0)
   );
   const utilidadBruta = money(ventasT - costo);
   const utilidadNeta = money(utilidadBruta - gastos);

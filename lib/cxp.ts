@@ -5,6 +5,7 @@ export type CuentaPorPagar = {
   descripcion: string;
   monto: number;
   estado: 'ABIERTA' | 'PAGADA';
+  fechaVencimiento?: string;
 };
 
 async function apiList(): Promise<CuentaPorPagar[]> {

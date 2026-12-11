@@ -190,7 +190,7 @@ export default function ConciliacionPage() {
 
   if (!informe) {
     return (
-      <div className="min-h-screen bg-[#07080d] text-white flex items-center justify-center text-sm">
+      <div className="min-h-screen bg-background text-white flex items-center justify-center text-sm">
         Cargando conciliación…
       </div>
     );
@@ -199,7 +199,7 @@ export default function ConciliacionPage() {
   const sinConciliar = informe.resumen.unidentified + informe.resumen.ventasHuérfanas;
 
   return (
-    <div className="min-h-screen bg-[#07080d] text-white font-sans flex">
+    <div className="min-h-screen bg-background text-white font-sans flex">
       <aside className="hidden md:flex w-[232px] shrink-0 border-r border-white/[0.05] bg-[#05060a] flex-col">
         <div className="px-5 py-5 flex items-center gap-2.5 border-b border-white/[0.05]">
           <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-sm font-bold">R</div>
@@ -393,7 +393,7 @@ function Kpi({
   icon: 'bank' | 'warn' | 'refresh';
 }) {
   const theme = {
-    blue: { card: 'bg-[#0b1220] border-white/[0.05]', ring: 'bg-[#163056] text-[#7eb6ff]' },
+    blue: { card: 'bg-surface border-white/[0.05]', ring: 'bg-[#163056] text-[#7eb6ff]' },
     purple: { card: 'bg-[#0e0b16] border-white/[0.05]', ring: 'bg-[#2a1a4a] text-[#c084fc]' },
     amber: { card: 'bg-[#12100a] border-white/[0.05]', ring: 'bg-[#3a2e12] text-[#fbbf24]' },
     teal: { card: 'bg-[#0a1214] border-white/[0.05]', ring: 'bg-[#12343a] text-[#2dd4bf]' },

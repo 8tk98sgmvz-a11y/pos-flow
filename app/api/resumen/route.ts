@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { exigirCuentaId } from '@/lib/cuenta';
 import { get } from '@/lib/db';
 import { isolateAsync } from '@/lib/isolate';
 import { diaNegocio, money } from '@/lib/money';
@@ -15,9 +16,12 @@ type Fila = {
   efectivo?: number | string;
   digital?: number | string;
   cobradas?: number | string;
+  ventas_monto?: number | string;
   fiados_n?: number | string;
   ingresos?: number | string;
+  ingresos_all?: number | string;
   gastos_efectivo?: number | string;
+  gastos_all?: number | string;
   cxc_total?: number | string;
   cxc_n?: number | string;
   cxp_total?: number | string;
@@ -27,32 +31,60 @@ type Fila = {
 };
 
 export async function GET() {
+  const cuentaId = await exigirCuentaId();
+  if (cuentaId instanceof NextResponse) return cuentaId;
   const day = diaNegocio();
+  const cuenta = cuentaId;
   const row = await isolateAsync(null, () =>
     get<Fila>(
       `SELECT
          (SELECT COALESCE(SUM("montoTotal") FILTER (
             WHERE upper(COALESCE(canal, 'EFECTIVO')) NOT IN ('YAPE', 'TARJETA', 'PLIN', 'FIADO')
+              AND upper(COALESCE(estado, '')) <> 'ANULADA'
           ), 0)
-          FROM ventas WHERE ${LIMA} = ?) AS efectivo,
+          FROM ventas WHERE "cuentaId" = ? AND ${LIMA} = ?) AS efectivo,
          (SELECT COALESCE(SUM("montoTotal") FILTER (
             WHERE upper(canal) IN ('YAPE', 'TARJETA', 'PLIN')
+              AND upper(COALESCE(estado, '')) <> 'ANULADA'
           ), 0)
-          FROM ventas WHERE ${LIMA} = ?) AS digital,
-         (SELECT COUNT(*) FILTER (WHERE upper(COALESCE(canal, '')) <> 'FIADO')
-          FROM ventas WHERE ${LIMA} = ?) AS cobradas,
+          FROM ventas WHERE "cuentaId" = ? AND ${LIMA} = ?) AS digital,
+         (SELECT COUNT(*) FILTER (WHERE upper(COALESCE(canal, '')) <> 'FIADO' AND upper(COALESCE(estado, '')) <> 'ANULADA')
+          FROM ventas WHERE "cuentaId" = ? AND ${LIMA} = ?) AS cobradas,
+         (SELECT COALESCE(SUM("montoTotal") FILTER (WHERE upper(COALESCE(canal, '')) <> 'FIADO' AND upper(COALESCE(estado, '')) <> 'ANULADA'), 0)
+          FROM ventas WHERE "cuentaId" = ? AND ${LIMA} = ?) AS ventas_monto,
          (SELECT COUNT(*) FILTER (WHERE upper(canal) = 'FIADO')
-          FROM ventas WHERE ${LIMA} = ?) AS fiados_n,
-         (SELECT COALESCE(SUM(monto), 0) FROM ingresos WHERE ${LIMA} = ?) AS ingresos,
+          FROM ventas WHERE "cuentaId" = ? AND ${LIMA} = ?) AS fiados_n,
+         (SELECT COALESCE(SUM(monto), 0) FROM ingresos
+          WHERE "cuentaId" = ? AND ${LIMA} = ? AND upper(COALESCE(canal, 'EFECTIVO')) = 'EFECTIVO') AS ingresos,
+         (SELECT COALESCE(SUM(monto), 0) FROM ingresos
+          WHERE "cuentaId" = ? AND ${LIMA} = ?) AS ingresos_all,
          (SELECT COALESCE(SUM(monto), 0) FROM gastos
-          WHERE ${LIMA} = ? AND upper(COALESCE(canal, 'EFECTIVO')) = 'EFECTIVO') AS gastos_efectivo,
-         (SELECT COALESCE(SUM(monto), 0) FROM cuentas_por_cobrar WHERE estado = 'ABIERTA') AS cxc_total,
-         (SELECT COUNT(*) FROM cuentas_por_cobrar WHERE estado = 'ABIERTA') AS cxc_n,
-         (SELECT COALESCE(SUM(monto), 0) FROM cuentas_por_pagar WHERE estado = 'ABIERTA') AS cxp_total,
-         (SELECT COUNT(*) FROM cuentas_por_pagar WHERE estado = 'ABIERTA') AS cxp_n,
-         (SELECT declarado FROM arqueos WHERE ${LIMA} = ? ORDER BY "createdAt" DESC LIMIT 1) AS arqueo_declarado,
-         (SELECT diferencia FROM arqueos WHERE ${LIMA} = ? ORDER BY "createdAt" DESC LIMIT 1) AS arqueo_diferencia`,
-      [day, day, day, day, day, day, day, day]
+          WHERE "cuentaId" = ? AND ${LIMA} = ? AND upper(COALESCE(canal, 'EFECTIVO')) = 'EFECTIVO') AS gastos_efectivo,
+         (SELECT COALESCE(SUM(monto), 0) FROM gastos
+          WHERE "cuentaId" = ? AND ${LIMA} = ?) AS gastos_all,
+         (SELECT COALESCE(SUM(monto), 0) FROM cuentas_por_cobrar WHERE "cuentaId" = ? AND estado = 'ABIERTA') AS cxc_total,
+         (SELECT COUNT(*) FROM cuentas_por_cobrar WHERE "cuentaId" = ? AND estado = 'ABIERTA') AS cxc_n,
+         (SELECT COALESCE(SUM(monto), 0) FROM cuentas_por_pagar WHERE "cuentaId" = ? AND estado = 'ABIERTA') AS cxp_total,
+         (SELECT COUNT(*) FROM cuentas_por_pagar WHERE "cuentaId" = ? AND estado = 'ABIERTA') AS cxp_n,
+         (SELECT declarado FROM arqueos WHERE "cuentaId" = ? AND ${LIMA} = ? ORDER BY "createdAt" DESC LIMIT 1) AS arqueo_declarado,
+         (SELECT diferencia FROM arqueos WHERE "cuentaId" = ? AND ${LIMA} = ? ORDER BY "createdAt" DESC LIMIT 1) AS arqueo_diferencia`,
+      [
+        cuenta, day,
+        cuenta, day,
+        cuenta, day,
+        cuenta, day,
+        cuenta, day,
+        cuenta, day,
+        cuenta, day,
+        cuenta, day,
+        cuenta, day,
+        cuenta,
+        cuenta,
+        cuenta,
+        cuenta,
+        cuenta, day,
+        cuenta, day,
+      ]
     )
   );
 
@@ -60,6 +92,12 @@ export async function GET() {
   const ingresos = Number(row?.ingresos || 0);
   const gastosEfectivo = Number(row?.gastos_efectivo || 0);
   const cajon = money(efectivo + ingresos - gastosEfectivo);
+  const digitalHoy = money(Number(row?.digital || 0));
+  const ventasMonto = money(Number(row?.ventas_monto || 0));
+  const ingresosAll = money(Number(row?.ingresos_all || 0));
+  const gastosAll = money(Number(row?.gastos_all || 0));
+  const entradasHoy = money(ventasMonto + ingresosAll);
+  const salidasHoy = gastosAll;
   const arqueoHoy =
     row && row.arqueo_declarado != null
       ? {
@@ -70,9 +108,13 @@ export async function GET() {
 
   return NextResponse.json({
     cajon,
-    digitalHoy: money(Number(row?.digital || 0)),
+    digitalHoy,
     sistema: cajon,
     ventasHoy: Number(row?.cobradas || 0),
+    ventasMontoHoy: ventasMonto,
+    entradasHoy,
+    salidasHoy,
+    saldoDisponible: money(cajon + digitalHoy),
     fiadosHoy: Number(row?.fiados_n || 0),
     arqueoHoy,
     cxcTotal: money(Number(row?.cxc_total || 0)),

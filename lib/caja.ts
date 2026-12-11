@@ -1,4 +1,4 @@
-export type CanalGasto = 'EFECTIVO' | 'YAPE' | 'TARJETA';
+export type CanalGasto = 'EFECTIVO' | 'YAPE' | 'PLIN' | 'TARJETA' | 'BANCO';
 
 export type Gasto = {
   id: string;
@@ -13,6 +13,7 @@ export type Ingreso = {
   descripcion: string;
   monto: number;
   createdAt: string;
+  canal?: CanalGasto;
 };
 
 type GastoInput = {
@@ -26,6 +27,7 @@ type IngresoInput = {
   descripcion: string;
   monto: number;
   origen?: string;
+  canal?: CanalGasto;
 };
 
 async function fetchJson<T>(url: string): Promise<T[]> {
@@ -41,7 +43,8 @@ async function fetchJson<T>(url: string): Promise<T[]> {
 
 function canalOf(raw?: string): CanalGasto {
   const canal = String(raw || 'EFECTIVO').toUpperCase();
-  return canal === 'YAPE' || canal === 'TARJETA' ? canal : 'EFECTIVO';
+  if (canal === 'YAPE' || canal === 'PLIN' || canal === 'TARJETA' || canal === 'BANCO') return canal;
+  return 'EFECTIVO';
 }
 
 export async function listarGastos(): Promise<Gasto[]> {
@@ -85,9 +88,38 @@ export async function registrarGasto(
   return g;
 }
 
+export type MovimientoCaja = {
+  id: string;
+  descripcion: string;
+  monto: number;
+  canal: string;
+  createdAt: string;
+  tipo: 'ingreso' | 'gasto';
+};
+
+export async function listarCaja(): Promise<MovimientoCaja[]> {
+  const rows = await fetchJson<Partial<MovimientoCaja>>('/api/caja');
+  return rows.map((r) => ({
+    id: String(r.id || ''),
+    descripcion: String(r.descripcion || (r.tipo === 'gasto' ? 'Gasto' : 'Ingreso')),
+    monto: Number(r.monto || 0),
+    canal: String(r.canal || 'EFECTIVO'),
+    createdAt: String(r.createdAt || ''),
+    tipo: r.tipo === 'gasto' ? 'gasto' : 'ingreso',
+  }));
+}
+
 export async function listarIngresos(): Promise<Ingreso[]> {
-  const rows = await fetchJson<Ingreso>('/api/caja?tipo=ingresos');
-  return rows.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  const rows = await fetchJson<Partial<Ingreso>>('/api/caja?tipo=ingresos');
+  return rows
+    .map((r) => ({
+      id: String(r.id || ''),
+      descripcion: String(r.descripcion || 'Ingreso'),
+      monto: Number(r.monto || 0),
+      createdAt: String(r.createdAt || ''),
+      canal: canalOf(r.canal),
+    }))
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
 }
 
 export async function registrarIngreso(
@@ -101,6 +133,8 @@ export async function registrarIngreso(
   const valor =
     typeof descripcionOrInput === 'string' ? Number(monto || 0) : Number(descripcionOrInput.monto || 0);
 
+  const canal =
+    typeof descripcionOrInput === 'string' ? 'EFECTIVO' : canalOf(descripcionOrInput.canal);
   const row: Ingreso = {
     id: `in-${Date.now()}`,
     descripcion: String(descripcion || '').trim() || 'Ingreso',
@@ -109,7 +143,7 @@ export async function registrarIngreso(
   };
 
   const { apiSend } = await import('@/lib/live');
-  await apiSend('/api/caja', 'POST', { tipo: 'ingreso', canal: 'EFECTIVO', ...row });
+  await apiSend('/api/caja', 'POST', { tipo: 'ingreso', canal, ...row });
 
   return row;
 }

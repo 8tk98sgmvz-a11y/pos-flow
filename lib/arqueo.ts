@@ -32,6 +32,7 @@ export async function efectivoEnCajon(): Promise<number> {
 
   const ingresosCajon = (Array.isArray(ingresosRaw) ? ingresosRaw : [])
     .filter((i) => diaNegocio(i.createdAt) === day)
+    .filter((i) => esCajon(i.canal))
     .reduce((acc, i) => acc + Number(i.monto || 0), 0);
 
   return money(ventasEfectivo + ingresosCajon - gastosCajon);

@@ -1,13 +1,16 @@
 import { NextResponse } from 'next/server';
 import * as XLSX from 'xlsx';
+import { exigirCuentaId } from '@/lib/cuenta';
 import { all } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const ventas = await all('SELECT * FROM ventas ORDER BY "createdAt" DESC');
-    const arqueos = await all('SELECT * FROM arqueos ORDER BY "createdAt" DESC');
+    const cuentaId = await exigirCuentaId();
+    if (cuentaId instanceof NextResponse) return cuentaId;
+    const ventas = await all('SELECT * FROM ventas WHERE "cuentaId" = ? ORDER BY "createdAt" DESC', [cuentaId]);
+    const arqueos = await all('SELECT * FROM arqueos WHERE "cuentaId" = ? ORDER BY "createdAt" DESC', [cuentaId]);
 
     const wb = XLSX.utils.book_new();
 

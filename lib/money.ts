@@ -19,7 +19,7 @@ export function esCajon(canal?: string) {
 
 export function esDigital(canal?: string) {
   const c = String(canal || '').toUpperCase();
-  return c === 'YAPE' || c === 'PLIN' || c === 'TARJETA';
+  return c === 'YAPE' || c === 'PLIN' || c === 'TARJETA' || c === 'BANCO';
 }
 
 /** Día de negocio en Lima. La misma venta cae en el mismo día en Resumen, Flujo y POS. */
@@ -46,7 +46,7 @@ export type CuadreVentas = {
 
 /** movimientos = cobradas + fiados. entradas = efectivo + digital. El fiado no entra a caja. */
 export function cuadrarVentas(
-  ventas: { montoTotal?: number; canal?: string }[]
+  ventas: { montoTotal?: number; canal?: string; estado?: string }[]
 ): CuadreVentas {
   const cuadre: CuadreVentas = {
     movimientos: 0,
@@ -58,6 +58,7 @@ export function cuadrarVentas(
     digital: 0,
   };
   for (const v of ventas) {
+    if (String(v.estado || '').toUpperCase() === 'ANULADA') continue;
     const monto = money(Number(v.montoTotal || 0));
     cuadre.movimientos += 1;
     if (esFiado(v.canal)) {

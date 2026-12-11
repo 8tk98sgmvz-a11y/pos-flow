@@ -49,7 +49,7 @@ export default function InteligenciaPage() {
               Sin alertas
             </Text>
             <Text variant="caption" className="mt-ds-1">
-              Fiados, deudas y arqueo están en cero.
+              Por cobrar, deudas y caja están en cero.
             </Text>
           </Card>
         )}

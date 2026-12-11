@@ -21,14 +21,19 @@ export function PosEfectivoRecibido({
         type="number"
         value={recibido}
         onChange={(e) => onRecibido(e.target.value)}
-        className="h-10 font-mono"
+        className="h-10 font-mono tabular-nums"
         placeholder="Recibido (vacío = exacto)"
       />
-      {total > 0 && recibido.trim() !== '' && (
-        <Text variant="caption" className={`mt-ds-1 ${efectivoCorto ? 'text-danger' : 'text-success'}`}>
-          {efectivoCorto ? `Faltan S/ ${(total - rec).toFixed(2)}` : `Vuelto S/ ${Math.max(0, vuelto).toFixed(2)}`}
+      {total > 0 && recibido.trim() !== '' ? (
+        <Text
+          variant="caption"
+          className={`mt-1 ${efectivoCorto ? 'text-danger' : 'text-success'}`}
+        >
+          {efectivoCorto
+            ? `Faltan S/ ${(total - rec).toFixed(2)}`
+            : `Vuelto S/ ${Math.max(0, vuelto).toFixed(2)}`}
         </Text>
-      )}
+      ) : null}
     </div>
   );
 }

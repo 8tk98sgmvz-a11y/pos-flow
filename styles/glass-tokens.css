@@ -1,0 +1,281 @@
+/* Controles Polaris: blanco, borde #E3E3E3, acción negra, verde solo estado. */
+
+:root {
+  --ios-glass-bg: #ffffff;
+  --ios-glass-hover: #f1f2f4;
+  --ios-glass-border: #e3e3e3;
+  --ios-glass-top-edge: none;
+  --ios-glass-blur: none;
+  --ios-active-blue: #1a1a1a;
+  --ios-active-blue-border: #1a1a1a;
+  --glass-fill: #ffffff;
+  --glass-fill-hover: #f1f2f4;
+  --glass-fill-quiet: transparent;
+  --glass-border: #e3e3e3;
+  --glass-border-strong: #d4d4d4;
+  --glass-sheen: none;
+  --glass-filter: none;
+  --glass-blue: #1a1a1a;
+  --glass-blue-press: #303030;
+  --glass-red: #d92d20;
+  --glass-red-press: #b42318;
+  --glass-green: #008060;
+  --glass-amber: #b98900;
+  --glass-on: none;
+}
+
+body {
+  background-color: #f6f6f7;
+  background-image: none;
+  color: #1a1a1a;
+}
+
+.water-glass,
+.glass-nav,
+.glass-card,
+.glass-button,
+.glass-pill,
+.glass-field {
+  background: #ffffff;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.water-glass,
+.glass-card,
+.glass-button,
+.glass-pill,
+.glass-field {
+  border: 1px solid #e3e3e3;
+}
+
+.glass-nav {
+  background: #ffffff;
+  border-color: #e3e3e3;
+  box-shadow: none;
+}
+
+.glass-nav-link {
+  color: #616161;
+  border-radius: 12px;
+}
+
+.glass-nav-link-active {
+  color: #fff;
+  background: #1a1a1a;
+}
+
+.glass-button,
+.glass-pill,
+.glass-field {
+  color: #1a1a1a;
+  transition:
+    background var(--ds-duration) var(--ds-ease),
+    border-color var(--ds-duration) var(--ds-ease),
+    color var(--ds-duration) var(--ds-ease);
+}
+
+.glass-button,
+.glass-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.glass-button {
+  min-height: 2.25rem;
+  padding: 0 1rem;
+  border-radius: 12px;
+  font-size: 0.8125rem;
+}
+
+.glass-pill {
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  background: #fff;
+}
+
+.glass-button:hover:not(:disabled):not(.glass-button-primary):not(.glass-button-danger):not(.glass-button-secondary),
+.glass-pill:hover:not(.glass-pill-active),
+.glass-field:hover:not(.glass-field-active) {
+  background: #f1f2f4;
+  border-color: #e3e3e3;
+}
+
+.glass-button-primary,
+.glass-button-active,
+.glass-pill-active,
+.glass-nav-link-active {
+  background: #1a1a1a;
+  border-color: #1a1a1a;
+  color: #ffffff;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.glass-button-primary:hover:not(:disabled),
+.glass-button-active:hover:not(:disabled),
+.glass-pill-active:hover {
+  background: #303030;
+  border-color: #303030;
+  color: #fff;
+}
+
+.glass-button-secondary {
+  background: #f1f2f4;
+  border-color: #f1f2f4;
+  color: #1a1a1a;
+}
+
+.glass-button-secondary:hover:not(:disabled) {
+  background: #e3e3e3;
+  border-color: #e3e3e3;
+}
+
+.glass-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.glass-button:focus-visible,
+.glass-pill:focus-visible,
+.glass-field:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(26, 26, 26, 0.12);
+}
+
+.glass-field-active {
+  border-color: #1a1a1a;
+  box-shadow: 0 0 0 1px #1a1a1a;
+}
+
+.glass-button-danger {
+  background: #d92d20;
+  border-color: #d92d20;
+  color: #fff;
+}
+
+.glass-button-danger:hover:not(:disabled) {
+  background: #b42318;
+}
+
+.glass-card {
+  border-radius: 16px;
+  color: #1a1a1a;
+  background: #ffffff;
+  border: 1px solid #e3e3e3;
+  box-shadow: none;
+}
+
+.glass-strip {
+  background: #f1f2f4;
+}
+
+.glass-chip {
+  background: #f1f2f4;
+  border: 1px solid #e3e3e3;
+}
+
+.glass-chip-ok {
+  color: #008060;
+  background: rgba(0, 128, 96, 0.08);
+  border: 1px solid rgba(0, 128, 96, 0.22);
+}
+
+.glass-chip-warn {
+  color: #8a6d00;
+  background: rgba(185, 137, 0, 0.1);
+  border: 1px solid rgba(185, 137, 0, 0.28);
+}
+
+.glass-chip-bad {
+  color: #d92d20;
+  background: rgba(217, 45, 32, 0.08);
+  border: 1px solid rgba(217, 45, 32, 0.25);
+}
+
+.glass-switch {
+  background: #f1f2f4;
+}
+
+.glass-switch-on {
+  background: #008060;
+}
+
+.glass-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.glass-pills-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.glass-field {
+  width: 100%;
+  min-height: 2.5rem;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid #e3e3e3;
+}
+
+.glass-nav .glass-button,
+.glass-nav .glass-pill,
+.glass-card .glass-button,
+.glass-card .glass-pill,
+.glass-card .glass-field {
+  backdrop-filter: none;
+}
+
+/* Drawer oscuro Shopify */
+.shop-drawer {
+  background: #0d0d0d;
+  color: #ffffff;
+}
+
+.shop-drawer .glass-field,
+.shop-drawer .water-glass {
+  background: #1a1a1a;
+  border-color: #333;
+  color: #fff;
+}
+
+.shop-drawer input {
+  color: #fff;
+}
+
+.shop-drawer-link {
+  color: rgba(255, 255, 255, 0.72);
+  border-radius: 12px;
+}
+
+.shop-drawer-link:hover {
+  background: #1a1a1a;
+  color: #fff;
+}
+
+.shop-drawer-link-active {
+  background: #262626;
+  color: #fff;
+}
+
+.tabular-money,
+.font-mono.tabular-nums,
+td.tabular-nums,
+.amount {
+  font-variant-numeric: tabular-nums;
+}
+
+.dot-ok {
+  color: #008060;
+}

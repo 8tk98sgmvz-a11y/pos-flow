@@ -5,7 +5,7 @@ export const PosInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInp
     return (
       <input
         ref={ref}
-        className={`w-full bg-[#111113] border border-neutral-800 rounded-xl ${className}`}
+        className={`h-10 w-full rounded-xl border border-[#E3E3E3] bg-white px-3 text-[13px] text-[#1A1A1A] outline-none placeholder:text-[#616161] focus:border-[#1A1A1A] ${className}`}
         {...props}
       />
     );

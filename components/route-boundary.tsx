@@ -4,8 +4,8 @@ import type { ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { ErrorBoundary } from './error-boundary';
 
-/** Un fallo en una ruta no deja bloqueadas las demás. */
+/** Aísla fallos por ruta sin remontar toda la UI (evita flash negro al navegar). */
 export function RouteBoundary({ children }: { children: ReactNode }) {
   const path = usePathname();
-  return <ErrorBoundary key={path}>{children}</ErrorBoundary>;
+  return <ErrorBoundary resetKey={path}>{children}</ErrorBoundary>;
 }

@@ -10,21 +10,21 @@ const config: Config = {
     extend: {
       colors: {
         night: {
-          950: "#05070c",
-          900: "#080c14",
-          800: "#0d1320",
-          700: "#121a2b",
-          600: "#1a2438",
-          500: "#243049",
+          950: "#F1F1F1",
+          900: "#F6F6F7",
+          800: "#EBEBEB",
+          700: "#E3E3E3",
+          600: "#D2D5D8",
+          500: "#8C9196",
         },
         accent: {
-          DEFAULT: "#22d3ee",
-          dim: "#0891b2",
-          glow: "rgba(34, 211, 238, 0.18)",
+          DEFAULT: "#008060",
+          dim: "#006e52",
+          glow: "rgba(0, 128, 96, 0.12)",
         },
         mint: {
-          DEFAULT: "#34d399",
-          dim: "#059669",
+          DEFAULT: "#008060",
+          dim: "#006e52",
         },
         background: "rgb(var(--ds-color-bg) / <alpha-value>)",
         surface: {
@@ -52,29 +52,29 @@ const config: Config = {
         mono: ["var(--ds-font-mono)"],
       },
       fontSize: {
-        caption: ["var(--ds-text-caption)", { lineHeight: "1rem", letterSpacing: "0.01em" }],
-        footnote: ["var(--ds-text-footnote)", { lineHeight: "1.125rem" }],
-        body: ["var(--ds-text-body)", { lineHeight: "1.35rem", letterSpacing: "-0.01em" }],
-        callout: ["var(--ds-text-callout)", { lineHeight: "1.375rem" }],
+        caption: ["var(--ds-text-caption)", { lineHeight: "1.25rem", letterSpacing: "0.01em" }],
+        footnote: ["var(--ds-text-footnote)", { lineHeight: "1.4rem" }],
+        body: ["var(--ds-text-body)", { lineHeight: "1.5rem", letterSpacing: "-0.011em" }],
+        callout: ["var(--ds-text-callout)", { lineHeight: "1.6rem" }],
         headline: [
           "var(--ds-text-headline)",
-          { lineHeight: "1.375rem", letterSpacing: "-0.022em", fontWeight: "600" },
+          { lineHeight: "1.7rem", letterSpacing: "-0.02em", fontWeight: "600" },
         ],
         "title-3": [
           "var(--ds-text-title-3)",
-          { lineHeight: "1.55rem", letterSpacing: "-0.022em", fontWeight: "600" },
+          { lineHeight: "1.9rem", letterSpacing: "-0.022em", fontWeight: "600" },
         ],
         "title-2": [
           "var(--ds-text-title-2)",
-          { lineHeight: "1.75rem", letterSpacing: "-0.022em", fontWeight: "600" },
+          { lineHeight: "2.25rem", letterSpacing: "-0.024em", fontWeight: "600" },
         ],
         "title-1": [
           "var(--ds-text-title-1)",
-          { lineHeight: "2.125rem", letterSpacing: "-0.022em", fontWeight: "700" },
+          { lineHeight: "2.75rem", letterSpacing: "-0.028em", fontWeight: "700" },
         ],
         large: [
           "var(--ds-text-large)",
-          { lineHeight: "2.5rem", letterSpacing: "-0.025em", fontWeight: "700" },
+          { lineHeight: "3.25rem", letterSpacing: "-0.03em", fontWeight: "700" },
         ],
       },
       fontWeight: {
@@ -104,8 +104,8 @@ const config: Config = {
         ds: "var(--ds-stroke)",
       },
       boxShadow: {
-        glow: "0 0 40px rgba(34, 211, 238, 0.08)",
-        card: "0 18px 40px rgba(0, 0, 0, 0.35)",
+        glow: "0 0 0 3px rgba(0, 128, 96, 0.16)",
+        card: "0 1px 0 rgba(26,26,26,0.04), 0 4px 12px rgba(26,26,26,0.08)",
         "ds-sm": "var(--ds-shadow-sm)",
         "ds-md": "var(--ds-shadow-md)",
         "ds-lg": "var(--ds-shadow-lg)",

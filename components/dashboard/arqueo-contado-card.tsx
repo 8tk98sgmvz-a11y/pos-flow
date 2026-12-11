@@ -17,7 +17,7 @@ export function ArqueoContadoCard({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         type="number"
-        className="w-full h-11 rounded-lg bg-[#070B14] border border-white/10 px-3 font-mono"
+        className="w-full h-11 rounded-lg bg-background border border-white/10 px-3 font-mono"
         placeholder="0.00"
       />
       <ArqueoButton variant="primary" onClick={onSave}>

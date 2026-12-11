@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { exigirCuentaId } from '@/lib/cuenta';
 import { all, run } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
@@ -6,22 +7,24 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
+    const cuentaId = await exigirCuentaId();
+    if (cuentaId instanceof NextResponse) return cuentaId;
     const tipo = searchParams.get('tipo');
 
     if (tipo === 'gastos') {
-      const rows = await all('SELECT * FROM gastos ORDER BY "createdAt" DESC');
+      const rows = await all('SELECT * FROM gastos WHERE "cuentaId" = ? ORDER BY "createdAt" DESC', [cuentaId]);
       return NextResponse.json(rows);
     }
     if (tipo === 'ingresos') {
-      const rows = await all('SELECT * FROM ingresos ORDER BY "createdAt" DESC');
+      const rows = await all('SELECT * FROM ingresos WHERE "cuentaId" = ? ORDER BY "createdAt" DESC', [cuentaId]);
       return NextResponse.json(rows);
     }
 
     type CajaRow = Record<string, unknown> & { tipo: 'gasto' | 'ingreso'; createdAt?: string };
-    const gastos = (await all('SELECT * FROM gastos ORDER BY "createdAt" DESC')).map(
+    const gastos = (await all('SELECT * FROM gastos WHERE "cuentaId" = ? ORDER BY "createdAt" DESC', [cuentaId])).map(
       (r) => ({ ...r, tipo: 'gasto' as const })
     ) as CajaRow[];
-    const ingresos = (await all('SELECT * FROM ingresos ORDER BY "createdAt" DESC')).map(
+    const ingresos = (await all('SELECT * FROM ingresos WHERE "cuentaId" = ? ORDER BY "createdAt" DESC', [cuentaId])).map(
       (r) => ({ ...r, tipo: 'ingreso' as const })
     ) as CajaRow[];
     const rows = [...gastos, ...ingresos].sort((a, b) =>
@@ -35,6 +38,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const cuentaId = await exigirCuentaId();
+    if (cuentaId instanceof NextResponse) return cuentaId;
     const body = await request.json();
     const tipo = String(body.tipo || '').toLowerCase();
     const id = body.id || `${tipo}-${Date.now()}`;
@@ -47,18 +52,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: 'Monto inválido' }, { status: 400 });
     }
 
-    const upsert = `INSERT INTO %TABLE% (id, descripcion, monto, canal, "createdAt")
-      VALUES (?, ?, ?, ?, ?)
+    const upsert = `INSERT INTO %TABLE% (id, descripcion, monto, canal, "createdAt", "cuentaId")
+      VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT (id) DO UPDATE SET
         descripcion = EXCLUDED.descripcion,
         monto = EXCLUDED.monto,
         canal = EXCLUDED.canal,
-        "createdAt" = EXCLUDED."createdAt"`;
+        "createdAt" = EXCLUDED."createdAt"
+      WHERE %TABLE%."cuentaId" = EXCLUDED."cuentaId"`;
 
     if (tipo === 'gasto') {
-      await run(upsert.replace('%TABLE%', 'gastos'), [id, descripcion, monto, canal, createdAt]);
+      await run(upsert.replaceAll('%TABLE%', 'gastos'), [id, descripcion, monto, canal, createdAt, cuentaId]);
     } else if (tipo === 'ingreso') {
-      await run(upsert.replace('%TABLE%', 'ingresos'), [id, descripcion, monto, canal, createdAt]);
+      await run(upsert.replaceAll('%TABLE%', 'ingresos'), [id, descripcion, monto, canal, createdAt, cuentaId]);
     } else {
       return NextResponse.json({ ok: false, error: 'Tipo debe ser gasto o ingreso' }, { status: 400 });
     }

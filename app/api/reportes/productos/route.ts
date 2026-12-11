@@ -1,10 +1,13 @@
 import { NextResponse } from 'next/server';
+import { exigirCuentaId } from '@/lib/cuenta';
 import { all } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
+    const cuentaId = await exigirCuentaId();
+    if (cuentaId instanceof NextResponse) return cuentaId;
     const fromItems = await all<{ unidades: number; total: number; costo: number; margen: number }>(
       `SELECT
          nombre as producto,
@@ -13,8 +16,10 @@ export async function GET() {
          SUM(costo * quantity) as costo,
          SUM((precio - costo) * quantity) as margen
        FROM venta_items
+       WHERE "cuentaId" = ?
        GROUP BY nombre
-       ORDER BY total DESC`
+       ORDER BY total DESC`,
+      [cuentaId]
     );
 
     if (fromItems.length > 0) {
@@ -37,9 +42,10 @@ export async function GET() {
          SUM(COALESCE("costoTotal", 0)) as costo,
          SUM("montoTotal" - COALESCE("costoTotal", 0)) as margen
        FROM ventas
-       WHERE descripcion IS NOT NULL AND descripcion != '' AND upper(canal) != 'FIADO'
+       WHERE "cuentaId" = ? AND descripcion IS NOT NULL AND descripcion != '' AND upper(canal) != 'FIADO'
        GROUP BY descripcion
-       ORDER BY total DESC`
+       ORDER BY total DESC`,
+      [cuentaId]
     );
 
     return NextResponse.json(rows);

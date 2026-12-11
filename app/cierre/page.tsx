@@ -148,7 +148,7 @@ export default function CierrePage() {
       : `${d.descuadre > 0 ? '+' : ''}${soles(d.descuadre)}`;
 
   return (
-    <div className="min-h-screen bg-[#070B14] text-white p-5">
+    <div className="min-h-screen bg-background text-white p-5">
       <Link href="/" className="text-[12px] text-slate-400">
         ← Resumen
       </Link>
@@ -190,7 +190,7 @@ export default function CierrePage() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-w-3xl">
-        <div className="rounded-2xl border border-white/10 bg-[#0B1220] p-4">
+        <div className="rounded-2xl border border-white/10 bg-surface p-4">
           <p className="text-[13px] font-medium mb-3">Dónde está la plata de hoy</p>
           <Row k="Sistema (efectivo − gastos cajón)" v={soles(d.sistema)} />
           <Row k="Cajón físico (arqueo)" v={soles(d.cajonFisico)} />
@@ -198,7 +198,7 @@ export default function CierrePage() {
           <Row k="Tarjeta (aún no es efectivo)" v={soles(d.porCanal.TARJETA)} />
           <Row k="Gastos del cajón" v={soles(d.gastoCajon)} red />
         </div>
-        <div className="rounded-2xl border border-white/10 bg-[#0B1220] p-4">
+        <div className="rounded-2xl border border-white/10 bg-surface p-4">
           <p className="text-[13px] font-medium mb-3">Lo que no es tuyo todavía</p>
           <Row k={`Fiados abiertos (${d.cxcN})`} v={soles(d.cxc)} />
           <Row k={`Por pagar (${d.cxpN})`} v={soles(d.cxp)} red />
@@ -233,7 +233,7 @@ function Card({
   good?: boolean;
 }) {
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#0B1220] p-4">
+    <div className="rounded-2xl border border-white/10 bg-surface p-4">
       <p className="text-[11px] text-slate-400">{label}</p>
       <p className={`text-[18px] font-semibold mt-1 ${good ? 'text-emerald-400' : 'text-white'}`}>{value}</p>
       {sub && <p className="text-[11px] text-slate-500 mt-1">{sub}</p>}

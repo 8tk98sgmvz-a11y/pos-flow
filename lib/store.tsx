@@ -1,6 +1,7 @@
-   "use client";
+"use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useEffect, useState } from "react";
+import { esProductoDemo } from "@/lib/productos-demo";
 
 interface Product {
   id: string;
@@ -103,7 +104,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const rows = await res.json();
         if (!Array.isArray(rows)) return;
         setProducts(
-          rows.map((p: { id: string; nombre?: string; sku?: string; precio?: number; stock?: number; imagen?: string }) => ({
+          rows
+            .filter((p: { nombre?: string }) => !esProductoDemo(p.nombre))
+            .map((p: { id: string; nombre?: string; sku?: string; precio?: number; stock?: number; imagen?: string }) => ({
             id: p.id,
             name: String(p.nombre || ""),
             category: "",

@@ -9,7 +9,7 @@ export function CxcAlerts({
 }) {
   return (
     <div className="col-span-4 space-y-3">
-      <div className="bg-[#0B1220] border border-white/10 rounded-2xl p-4">
+      <div className="bg-surface border border-white/10 rounded-2xl p-4">
         <p className="text-[14px] font-medium text-white mb-3">Alertas</p>
         {empty ? (
           <p className="text-[13px] text-white/60">Sin deuda abierta.</p>

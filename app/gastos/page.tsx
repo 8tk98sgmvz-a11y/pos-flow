@@ -124,7 +124,7 @@ function PieTooltip({ active, payload }: any) {
   if (!active || !payload?.length) return null;
   const item = payload[0].payload;
   return (
-    <div className="rounded-lg border border-white/15 bg-[#0B1220] px-2.5 py-1.5 text-[12px] text-white shadow-xl">
+    <div className="rounded-lg border border-white/15 bg-surface px-2.5 py-1.5 text-[12px] text-white shadow-xl">
       <span className="inline-block w-2 h-2 rounded-full mr-2" style={{ background: item.color }} />
       {item.name}: {item.pct}
     </div>
@@ -134,7 +134,7 @@ function PieTooltip({ active, payload }: any) {
 function TrendTooltip({ active, payload, label }: any) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-lg border border-white/15 bg-[#0B1220] px-2.5 py-1.5 text-[12px] text-white shadow-xl">
+    <div className="rounded-lg border border-white/15 bg-surface px-2.5 py-1.5 text-[12px] text-white shadow-xl">
       {label}: {payload[0].value}%
     </div>
   );
@@ -163,7 +163,7 @@ export default function ResultadosPage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#070B14] text-white font-sans flex">
+    <div className="min-h-screen bg-background text-white font-sans flex">
       <aside className="hidden md:flex w-[196px] shrink-0 border-r border-white/10 bg-[#05070D] flex-col">
         <div className="px-4 py-4 flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center font-bold">R</div>
@@ -194,10 +194,10 @@ export default function ResultadosPage() {
               <span className="absolute left-3 top-1/2 -translate-y-1/2"><Icon.Search /></span>
               <input
                 placeholder="Buscar"
-                className="h-9 w-[180px] pl-9 pr-3 rounded-lg bg-[#0B1220] border border-white/10 text-[12px] text-white placeholder:text-white/80 outline-none"
+                className="h-9 w-[180px] pl-9 pr-3 rounded-lg bg-surface border border-white/10 text-[12px] text-white placeholder:text-white/80 outline-none"
               />
             </div>
-            <div className="h-9 rounded-xl border border-white/10 bg-[#0B1220] p-0.5 flex items-center">
+            <div className="h-9 rounded-xl border border-white/10 bg-surface p-0.5 flex items-center">
               {periodos.map((p, i) => (
                 <button
                   key={p}
@@ -212,7 +212,7 @@ export default function ResultadosPage() {
                 </button>
               ))}
             </div>
-            <button className="h-9 px-3 rounded-lg bg-[#0B1220] border border-white/10 text-[12px] flex items-center gap-1.5">
+            <button className="h-9 px-3 rounded-lg bg-surface border border-white/10 text-[12px] flex items-center gap-1.5">
               <Icon.Download /> Exportar
             </button>
           </div>
@@ -226,7 +226,7 @@ export default function ResultadosPage() {
         </div>
 
         <div className="grid grid-cols-12 gap-2 mb-2 items-stretch">
-          <section className="col-span-12 xl:col-span-4 rounded-2xl border border-white/10 bg-[#0B1220] p-3 h-full">
+          <section className="col-span-12 xl:col-span-4 rounded-2xl border border-white/10 bg-surface p-3 h-full">
             <h3 className="text-[14px] font-medium mb-2">Estado de resultados</h3>
             <Row label="Ventas" value={soles(pnl.ventas)} />
             <Row label="(-) Costo de mercadería" value={soles(pnl.costo)} muted />
@@ -239,7 +239,7 @@ export default function ResultadosPage() {
             </div>
           </section>
 
-          <section className="col-span-12 xl:col-span-4 rounded-2xl border border-white/10 bg-[#0B1220] p-3 h-full">
+          <section className="col-span-12 xl:col-span-4 rounded-2xl border border-white/10 bg-surface p-3 h-full">
             <h3 className="text-[14px] font-medium mb-2">Composición del margen</h3>
             <div className="flex items-center gap-3">
               <div className="w-[140px] h-[140px] shrink-0">
@@ -287,7 +287,7 @@ export default function ResultadosPage() {
           </section>
 
           <section className="col-span-12 xl:col-span-4 space-y-2 h-full flex flex-col">
-            <div className="rounded-2xl border border-white/10 bg-[#0B1220] px-3 py-2">
+            <div className="rounded-2xl border border-white/10 bg-surface px-3 py-2">
               <h3 className="text-[14px] font-medium mb-1">Tendencia 6 meses</h3>
               <div className="h-[92px]">
                 <ResponsiveContainer width="100%" height="100%">
@@ -307,7 +307,7 @@ export default function ResultadosPage() {
                 </ResponsiveContainer>
               </div>
             </div>
-            <div className="rounded-2xl border border-white/10 bg-[#0B1220] px-3 py-2 flex-1">
+            <div className="rounded-2xl border border-white/10 bg-surface px-3 py-2 flex-1">
               <h3 className="text-[14px] font-medium mb-1.5">Alertas de rentabilidad</h3>
               <div className="rounded-lg border border-red-500/35 bg-red-500/10 px-2.5 py-1.5 mb-1.5 flex items-start gap-2">
                 <span className="text-red-500 shrink-0 scale-90"><Icon.Alert /></span>
@@ -321,7 +321,7 @@ export default function ResultadosPage() {
           </section>
         </div>
 
-        <section className="rounded-2xl border border-white/10 bg-[#0B1220] overflow-hidden">
+        <section className="rounded-2xl border border-white/10 bg-surface overflow-hidden">
           <div className="px-4 py-2 text-[14px] font-medium">Rentabilidad por categoría</div>
           <table className="w-full text-[12px]">
             <thead className="text-white/60">
@@ -363,7 +363,7 @@ export default function ResultadosPage() {
 
 function Kpi({ iconBg, icon, label, value }: { iconBg: string; icon: React.ReactNode; label: string; value: string }) {
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#0B1220] px-3 py-2.5 flex items-center gap-3">
+    <div className="rounded-2xl border border-white/10 bg-surface px-3 py-2.5 flex items-center gap-3">
       <div className={`w-11 h-11 rounded-[14px] ${iconBg} flex items-center justify-center shrink-0 shadow-inner`}>{icon}</div>
       <div>
         <p className="text-[12px] text-white font-medium">{label}</p>

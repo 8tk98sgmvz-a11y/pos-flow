@@ -1,10 +1,10 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 
 const variants = {
-  default: 'bg-surface-raised text-foreground',
-  success: 'bg-success/15 text-success',
-  warning: 'bg-warning/15 text-warning',
-  danger: 'bg-danger/15 text-danger',
+  default: 'glass-chip text-foreground',
+  success: 'glass-chip-ok',
+  warning: 'glass-chip-warn',
+  danger: 'glass-chip-bad',
 };
 
 export type BadgeVariant = keyof typeof variants;

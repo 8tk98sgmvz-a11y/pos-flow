@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { leerNegocio } from '@/lib/negocio';
+import { leerNegocio } from "@/lib/negocio";
+import { esProductoDemo } from "@/lib/productos-demo";
 import { registrarPedido } from '@/lib/pedidos';
 import { onLive } from '@/lib/live';
 
@@ -39,7 +40,7 @@ export default function CatalogoMobile() {
         const res = await fetch('/api/productos', { cache: 'no-store' });
         const parsed = res.ok ? await res.json() : [];
         const list = Array.isArray(parsed) ? parsed : [];
-        setProductos(list.filter((p: Product) => Number(p.stock || 0) > 0));
+        setProductos(list.filter((p: Product) => Number(p.stock || 0) > 0 && !esProductoDemo(p.nombre)));
       } catch {
         setProductos([]);
       }

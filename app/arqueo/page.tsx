@@ -1,72 +1,12 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
 import { ArqueoShell } from '@/components/dashboard/arqueo-shell';
 import { Badge, Button, Card, Input, Text } from '@/components/ui';
-import { onLiveRefresh } from '@/lib/refresh';
-
-type Arqueo = {
-  id: string;
-  createdAt: string;
-  declarado: number;
-  sistema: number;
-  diferencia: number;
-};
-
-function soles(n: number) {
-  return `S/ ${Number(n || 0).toFixed(2)}`;
-}
-
-async function fetchJson<T>(url: string): Promise<T[]> {
-  try {
-    const res = await fetch(url);
-    if (!res.ok) return [];
-    const data = await res.json();
-    return Array.isArray(data) ? data : [];
-  } catch {
-    return [];
-  }
-}
+import { soles } from '@/lib/arqueo/formato';
+import { useArqueo } from '@/lib/arqueo/use-arqueo';
 
 export default function ArqueoPage() {
-  const [sistema, setSistema] = useState(0);
-  const [ultimo, setUltimo] = useState<Arqueo | null>(null);
-  const [mostrar, setMostrar] = useState(false);
-  const [contado, setContado] = useState('');
-
-  const load = async () => {
-    const [arqueos, resumenRes] = await Promise.all([
-      fetchJson<Arqueo>('/api/arqueo'),
-      fetch('/api/resumen', { cache: 'no-store' })
-        .then((r) => (r.ok ? r.json() : {}))
-        .catch(() => ({})) as Promise<{ sistema?: number }>,
-    ]);
-    const last = arqueos[0] || null;
-    setUltimo(last);
-    setSistema(Number(resumenRes.sistema || 0));
-    const day = new Date().toISOString().slice(0, 10);
-    if (last && last.diferencia !== 0 && String(last.createdAt).slice(0, 10) === day) setMostrar(true);
-  };
-
-  useEffect(() => onLiveRefresh(() => void load()), []);
-
-  const guardar = async () => {
-    const n = Number(contado);
-    if (!Number.isFinite(n)) {
-      alert('Escribe cuánto hay en caja');
-      return;
-    }
-
-    const { apiSend } = await import('@/lib/live');
-    await apiSend('/api/arqueo', 'POST', {
-      declarado: Number(n.toFixed(2)),
-      sistema,
-      diferencia: Number((n - sistema).toFixed(2)),
-    });
-
-    setContado('');
-    await load();
-  };
+  const { sistema, ultimo, mostrar, setMostrar, contado, setContado, guardar } = useArqueo();
 
   return (
     <ArqueoShell>

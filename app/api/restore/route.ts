@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { exigirCuentaId } from '@/lib/cuenta';
 import { restoreDatabase } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
@@ -22,7 +23,9 @@ export async function POST(request: Request) {
       );
     }
 
-    await restoreDatabase(data);
+    const cuentaId = await exigirCuentaId();
+    if (cuentaId instanceof NextResponse) return cuentaId;
+    await restoreDatabase(data, cuentaId);
     return NextResponse.json({ ok: true, message: 'Base de datos restaurada en Neon.' });
   } catch (e) {
     return NextResponse.json({ error: String(e) }, { status: 500 });

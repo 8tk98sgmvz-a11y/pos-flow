@@ -1,51 +1,66 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { Button, ButtonLink } from '@/components/ui';
-import { menuItems } from './nav-items';
+import { Button, ButtonLink, GlassNavBar } from '@/components/ui';
+import { cerrarSesionLocal } from '@/lib/centro/sesion';
+import { Icons } from './icons';
+import { menuActivo, menuItems } from './nav-items';
 
 export function Sidebar() {
   const path = usePathname();
 
   return (
-    <aside className="w-48 border-r border-[rgb(var(--ds-color-border)_/_var(--ds-border-opacity))] bg-background hidden md:flex flex-col justify-between">
+    <GlassNavBar as="aside" edge="start" className="w-56 hidden md:flex min-h-0 flex-col justify-between overflow-y-auto">
       <div>
-        <div className="px-4 h-14 flex items-center border-b border-[rgb(var(--ds-color-border)_/_var(--ds-border-opacity))]">
-          <p className="text-xs font-bold tracking-wider">
+        <div className="px-4 h-16 flex items-center border-b border-[rgb(var(--ds-color-border)_/_var(--ds-border-opacity))]">
+          <p className="text-footnote font-semibold tracking-wide">
             RETAIL <span className="text-primary">OS</span>
           </p>
         </div>
         <nav className="p-2 space-y-0.5">
           {menuItems.map((item) => {
-            const isActive = path === item.href;
+            const isActive = menuActivo(path, item.href);
             return (
               <ButtonLink
                 key={item.href}
                 href={item.href}
                 variant={isActive ? 'secondary' : 'ghost'}
-                className={`w-full justify-start gap-2.5 h-9 px-3 text-sm border-transparent ${
+                className={`w-full justify-start gap-2.5 h-11 px-3 text-body ${
                   isActive ? 'text-foreground' : 'text-muted'
                 }`}
               >
-                <span className={`shrink-0 ${isActive ? 'text-primary' : 'text-subtle'}`}>{item.icon}</span>
+                <span className={`shrink-0 ${isActive ? 'text-white' : 'text-subtle'}`}>{item.icon}</span>
                 <span className="truncate">{item.name}</span>
               </ButtonLink>
             );
           })}
         </nav>
       </div>
-      <div className="p-2 border-t border-[rgb(var(--ds-color-border)_/_var(--ds-border-opacity))]">
+      <div className="p-2 border-t border-[rgb(var(--ds-color-border)_/_var(--ds-border-opacity))] space-y-0.5">
+        <ButtonLink
+          href="/ajustes"
+          variant={path === '/ajustes' ? 'secondary' : 'ghost'}
+          className={`w-full justify-start gap-2.5 h-11 px-3 text-body ${
+            path === '/ajustes' ? 'text-foreground' : 'text-muted'
+          }`}
+        >
+          <span className={path === '/ajustes' ? 'text-white' : 'text-subtle'}>
+            <Icons.Gear />
+          </span>
+          Ajustes
+        </ButtonLink>
         <Button
           variant="ghost"
-          className="w-full h-9 text-xs text-muted"
+          className="w-full h-11 text-body text-muted"
           onClick={() => {
-            localStorage.removeItem('retailos_auth');
-            window.location.href = '/login';
+            void cerrarSesionLocal().then(() => {
+              window.location.href = '/login';
+            });
           }}
         >
           Salir
         </Button>
       </div>
-    </aside>
+    </GlassNavBar>
   );
 }

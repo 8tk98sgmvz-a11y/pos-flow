@@ -1,11 +1,11 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 
 const styles = {
-  large: 'text-large text-foreground',
-  title: 'text-title-2 text-foreground',
-  headline: 'text-headline text-foreground',
-  body: 'text-body text-foreground',
-  caption: 'text-caption text-muted',
+  large: 'text-[28px] font-semibold tracking-[-0.02em] text-[#1A1A1A]',
+  title: 'text-[20px] font-semibold tracking-[-0.02em] text-[#1A1A1A]',
+  headline: 'text-[14px] font-semibold tracking-[-0.01em] text-[#1A1A1A]',
+  body: 'text-[13px] text-[#1A1A1A]',
+  caption: 'text-[12px] text-[#616161]',
 } as const;
 
 export type TextVariant = keyof typeof styles;

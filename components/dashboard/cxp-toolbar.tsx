@@ -16,7 +16,7 @@ export function CxpToolbar({
         <p className="text-[12px] text-white/80 mt-1">Todo lo que debes · Control de pagos y proveedores</p>
       </div>
       <div className="flex flex-col items-end gap-2">
-        <div className="h-9 w-[360px] rounded-xl border border-white/10 bg-[#0B1220] px-3 flex items-center gap-2">
+        <div className="h-9 w-[360px] rounded-xl border border-white/10 bg-surface px-3 flex items-center gap-2">
           <CxpSearchIcon />
           <input
             value={q}

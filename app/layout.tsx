@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono, Outfit } from "next/font/google";
+import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import GuardarServidor from "@/components/GuardarServidor";
 import { RouteBoundary } from "@/components/route-boundary";
 import { StoreProvider } from "@/lib/store";
 
-const outfit = Outfit({
+const inter = Inter({
   subsets: ["latin"],
-  variable: "--font-outfit",
+  variable: "--font-inter",
 });
 
 const jetbrains = JetBrains_Mono({
@@ -27,8 +27,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es" className={`dark bg-[#000000] ${outfit.variable} ${jetbrains.variable}`}>
-      <body className="font-sans bg-background text-foreground min-h-screen">
+    <html lang="es" className={`bg-background ${inter.variable} ${jetbrains.variable}`}>
+      <body className="min-h-screen bg-background font-sans text-foreground antialiased">
         <StoreProvider>
           <GuardarServidor />
           <RouteBoundary>{children}</RouteBoundary>

@@ -1,44 +1,102 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Button, Card, Input, Text } from '@/components/ui';
+import { limpiarVistaLocal } from '@/lib/centro/sesion';
+import { negocioConfigurado } from '@/lib/negocio';
 
 export default function LoginPage() {
-  const [pass, setPass] = useState('');
+  const [correo, setCorreo] = useState('');
+  const [clave, setClave] = useState('');
+  const [crear, setCrear] = useState(false);
   const [error, setError] = useState('');
+  const [ocupado, setOcupado] = useState(false);
   const router = useRouter();
 
-  const entrar = () => {
-    if (pass === 'retailos') {
-      localStorage.setItem('retailos_auth', '1');
-      router.push('/');
-    } else {
-      setError('Contraseña incorrecta');
+  const enviar = async () => {
+    setOcupado(true);
+    setError('');
+    try {
+      limpiarVistaLocal();
+      const res = await fetch(crear ? '/api/cuenta' : '/api/sesion', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ correo, clave }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(String(data.error || 'No se pudo entrar'));
+        return;
+      }
+      if (crear) {
+        router.push('/onboarding');
+        return;
+      }
+      const listo = await negocioConfigurado();
+      router.push(listo === false ? '/onboarding' : '/');
+    } catch {
+      setError('No se pudo entrar');
+    } finally {
+      setOcupado(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#070708] flex items-center justify-center text-white">
-      <div className="bg-[#0f0f12] border border-neutral-800 rounded-2xl p-8 w-full max-w-sm">
-        <h1 className="text-2xl font-bold mb-1">RETAIL OS</h1>
-        <p className="text-sm text-neutral-400 mb-6">Centro de Control</p>
-        <input
-          type="password"
-          value={pass}
-          onChange={(e) => setPass(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && entrar()}
-          placeholder="Contraseña"
-          autoFocus
-          className="w-full bg-neutral-900 border border-neutral-700 rounded-xl px-4 py-3 text-sm mb-3 outline-none focus:border-blue-500"
-        />
-        {error && <p className="text-red-400 text-xs mb-3">{error}</p>}
-        <button
-          onClick={entrar}
-          className="w-full bg-blue-600 hover:bg-blue-500 py-3 rounded-xl text-sm font-medium transition-colors"
+    <div className="min-h-screen text-foreground flex items-center justify-center p-ds-5">
+      <Card className="w-full max-w-md p-ds-6">
+        <Text as="p" variant="caption">
+          RETAIL OS
+        </Text>
+        <Text as="h1" variant="title" className="mt-ds-1">
+          {crear ? 'Crear cuenta' : 'Entrar'}
+        </Text>
+        <Text variant="caption" className="mt-ds-1 mb-ds-5">
+          {crear
+            ? 'Tu pantalla empieza vacía. Después cargas el nombre de tu negocio.'
+            : 'Cada cuenta ve solo su negocio, sus productos y su caja.'}
+        </Text>
+        <form
+          className="space-y-ds-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void enviar();
+          }}
         >
-          Entrar
+          <Input
+            label="Correo o usuario"
+            value={correo}
+            onChange={(e) => setCorreo(e.target.value)}
+            autoComplete="username"
+            autoFocus
+          />
+          <Input
+            label="Contraseña"
+            type="password"
+            value={clave}
+            onChange={(e) => setClave(e.target.value)}
+            autoComplete={crear ? 'new-password' : 'current-password'}
+          />
+          {error ? (
+            <Text variant="caption" className="text-danger">
+              {error}
+            </Text>
+          ) : null}
+          <Button variant="primary" type="submit" className="w-full h-11" disabled={ocupado}>
+            {ocupado ? 'Un momento…' : crear ? 'Crear y empezar' : 'Entrar'}
+          </Button>
+        </form>
+        <button
+          type="button"
+          className="mt-ds-4 text-caption text-muted"
+          onClick={() => {
+            setCrear((v) => !v);
+            setError('');
+          }}
+        >
+          {crear ? 'Ya tengo cuenta' : 'Crear cuenta nueva'}
         </button>
-      </div>
+      </Card>
     </div>
   );
 }

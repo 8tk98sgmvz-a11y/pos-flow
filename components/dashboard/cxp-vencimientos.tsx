@@ -3,7 +3,7 @@ import { CxpCalendarIcon } from './cxp-icons';
 
 export function CxpVencimientos({ empty, children }: { empty: boolean; children: ReactNode }) {
   return (
-    <div className="bg-[#0B1220] border border-white/10 rounded-2xl p-3 flex-1">
+    <div className="bg-surface border border-white/10 rounded-2xl p-3 flex-1">
       <div className="flex items-center justify-between mb-2">
         <p className="text-[13px] font-medium flex items-center gap-2">
           <CxpCalendarIcon /> Próximos vencimientos

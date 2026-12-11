@@ -16,7 +16,7 @@ export const PosSearch = forwardRef<
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={onKeyDown}
       placeholder="Buscar · Enter cobra"
-      className="h-11 mb-3"
+      className="mb-4 h-10 w-full rounded-[10px] border-[#E3E3E3] text-[13px]"
       autoFocus
     />
   );

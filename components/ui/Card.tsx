@@ -1,4 +1,5 @@
 import type { HTMLAttributes, ReactNode } from 'react';
+import { GlassCard } from './GlassCard';
 
 const tones = {
   blue: 'bg-primary/10 border-primary/20 text-primary',
@@ -7,18 +8,15 @@ const tones = {
   amber: 'bg-warning/10 border-warning/20 text-warning',
 };
 
-const cardSurface =
-  'bg-surface text-foreground border border-[rgb(var(--ds-color-border)_/_var(--ds-border-opacity))] rounded-ds-xl shadow-ds-sm';
-
 export function Card({
   children,
   className = '',
   ...props
 }: HTMLAttributes<HTMLDivElement> & { children: ReactNode }) {
   return (
-    <div className={`${cardSurface} ${className}`} {...props}>
+    <GlassCard className={className} {...props}>
       {children}
-    </div>
+    </GlassCard>
   );
 }
 

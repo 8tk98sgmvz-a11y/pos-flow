@@ -2,7 +2,7 @@ import { CxpRedAlertIcon, CxpSparkIcon } from './cxp-icons';
 
 export function CxpAlerts({ title, detail }: { title: string; detail: string }) {
   return (
-    <div className="bg-[#0B1220] border border-white/10 rounded-2xl p-3 flex-1 flex flex-col">
+    <div className="bg-surface border border-white/10 rounded-2xl p-3 flex-1 flex flex-col">
       <p className="text-[13px] font-medium mb-2 flex items-center gap-2">
         <CxpSparkIcon /> Alertas inteligentes
       </p>

@@ -45,7 +45,7 @@ export default function YapePage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#070B14] text-white p-5">
+    <div className="min-h-screen bg-background text-white p-5">
       <Link href="/" className="text-[12px] text-slate-400">
         ← Resumen
       </Link>
@@ -55,7 +55,7 @@ export default function YapePage() {
       </p>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl">
-        <div className="bg-[#0B1220] border border-white/10 rounded-2xl p-4">
+        <div className="bg-surface border border-white/10 rounded-2xl p-4">
           <p className="text-[12px] text-slate-400">Cobrar a este Yape</p>
           <p className="text-[28px] font-semibold tracking-wide mt-1">
             {yapeNum || 'Sin número'}
@@ -77,7 +77,7 @@ export default function YapePage() {
           </p>
         </div>
 
-        <div className="bg-[#0B1220] border border-white/10 rounded-2xl p-4">
+        <div className="bg-surface border border-white/10 rounded-2xl p-4">
           <p className="text-[13px] font-medium mb-2">Regla de oro</p>
           <ul className="text-[13px] text-slate-300 space-y-2">
             <li>1. El cliente Yapea este número.</li>
@@ -87,7 +87,7 @@ export default function YapePage() {
           </ul>
         </div>
 
-        <div className="bg-[#0B1220] border border-white/10 rounded-2xl p-4">
+        <div className="bg-surface border border-white/10 rounded-2xl p-4">
           <p className="text-[13px] font-medium mb-2">WhatsApp del local</p>
           <p className="text-[18px] font-mono">{wa || 'Sin WhatsApp'}</p>
           {waLink ? (
@@ -106,7 +106,7 @@ export default function YapePage() {
           )}
         </div>
 
-        <div className="bg-[#0B1220] border border-white/10 rounded-2xl p-4">
+        <div className="bg-surface border border-white/10 rounded-2xl p-4">
           <p className="text-[13px] font-medium mb-2">Siguiente paso</p>
           <p className="text-[13px] text-slate-300">
             Cuando cierre el día, sube el movimiento del banco o Yape en Conciliación.

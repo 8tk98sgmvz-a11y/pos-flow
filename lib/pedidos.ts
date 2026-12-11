@@ -7,6 +7,26 @@ export type Pedido = {
   sku: string;
   precio: number;
   estado: 'PENDIENTE' | 'ATENDIDO' | 'CANCELADO';
+  contacto?: string;
+  descuento?: number;
+  envio?: number;
+  impuesto?: number;
+  notas?: string;
+  etiquetas?: string;
+  mercado?: string;
+};
+
+export type PedidoInput = {
+  producto: string;
+  sku?: string;
+  precio: number;
+  contacto?: string;
+  descuento?: number;
+  envio?: number;
+  impuesto?: number;
+  notas?: string;
+  etiquetas?: string[];
+  mercado?: string;
 };
 
 async function apiList(): Promise<Pedido[]> {
@@ -30,21 +50,24 @@ export async function listarPedidosPendientes(): Promise<Pedido[]> {
   return rows.filter((p) => p.estado === 'PENDIENTE');
 }
 
-export async function registrarPedido(input: {
-  producto: string;
-  sku: string;
-  precio: number;
-}): Promise<Pedido> {
-  const row: Pedido = {
+export async function registrarPedido(input: PedidoInput): Promise<Pedido> {
+  const row = {
     id: `ped-${Date.now()}`,
     createdAt: new Date().toISOString(),
-    producto: String(input.producto || '').trim(),
+    producto: String(input.producto || '').trim() || 'Pedido',
     sku: String(input.sku || '').trim(),
     precio: Number(input.precio || 0),
-    estado: 'PENDIENTE',
+    estado: 'PENDIENTE' as const,
+    contacto: String(input.contacto || '').trim(),
+    descuento: Number(input.descuento || 0),
+    envio: Number(input.envio || 0),
+    impuesto: Number(input.impuesto || 0),
+    notas: String(input.notas || '').trim(),
+    etiquetas: input.etiquetas || [],
+    mercado: String(input.mercado || '').trim(),
   };
   await apiSend('/api/pedidos', 'POST', row);
-  return row;
+  return { ...row, etiquetas: (input.etiquetas || []).join(',') };
 }
 
 export async function marcarPedidoAtendido(id: string) {
