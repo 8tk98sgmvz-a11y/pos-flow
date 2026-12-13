@@ -1,6 +1,6 @@
 export function PosTotals({ total }: { total: number }) {
   return (
-    <div className="space-y-2.5 border-t border-[#E3E3E3] pt-3">
+    <div className="space-y-2.5 rounded-xl border border-[#D0D5DD] bg-[#F7F8FA] px-3 py-3">
       <div className="flex items-center justify-between text-[13px]">
         <span className="text-[#616161]">Subtotal</span>
         <span className="font-medium tabular-nums tracking-[-0.01em] text-[#1A1A1A]">

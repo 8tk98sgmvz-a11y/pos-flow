@@ -12,9 +12,6 @@ export function AjusteApariencia() {
 
   return (
     <AjustePanel titulo="Apariencia y sistema" ayuda="Cristal limpio, contraste y sonido.">
-      <AjusteFila titulo="Nombre en la barra" ayuda="Muestra el negocio junto al título.">
-        <AjusteSwitch label="Nombre en la barra" checked={p.mostrarNombre} onChange={(v) => poner({ mostrarNombre: v })} />
-      </AjusteFila>
       <AjusteFila titulo="Cristal" ayuda="Más bajo = más transparente.">
         <GlassPillGroup
           label="Nivel de cristal"

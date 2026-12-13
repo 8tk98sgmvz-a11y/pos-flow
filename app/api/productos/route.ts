@@ -9,7 +9,7 @@ export async function GET() {
     const cuentaId = await exigirCuentaId();
     if (cuentaId instanceof NextResponse) return cuentaId;
     const rows = await all(
-      'SELECT id, nombre, precio, costo, stock, sku, "createdAt" FROM productos WHERE "cuentaId" = ? ORDER BY "createdAt" DESC',
+      'SELECT id, nombre, precio, costo, stock, "stockAlmacen", sku, "createdAt" FROM productos WHERE "cuentaId" = ? ORDER BY "createdAt" DESC',
       [cuentaId]
     );
     return NextResponse.json(rows);
@@ -28,6 +28,7 @@ export async function POST(request: Request) {
     const precio = Number(body.precio || 0);
     const costo = Number(body.costo || 0);
     const stock = Number(body.stock || 0);
+    const stockAlmacen = Number(body.stockAlmacen || 0);
     const sku = String(body.sku || '').trim();
     const imagen = String(body.imagen || '');
     const createdAt = body.createdAt || new Date().toISOString();
@@ -39,14 +40,14 @@ export async function POST(request: Request) {
     const existing = await get('SELECT id FROM productos WHERE id = ? AND "cuentaId" = ?', [id, cuentaId]);
     if (existing) {
       await run(
-        `UPDATE productos SET nombre = ?, precio = ?, costo = ?, stock = ?, sku = ?, imagen = ? WHERE id = ? AND "cuentaId" = ?`,
-        [nombre, precio, costo, stock, sku, imagen, id, cuentaId]
+        `UPDATE productos SET nombre = ?, precio = ?, costo = ?, stock = ?, "stockAlmacen" = ?, sku = ?, imagen = ? WHERE id = ? AND "cuentaId" = ?`,
+        [nombre, precio, costo, stock, stockAlmacen, sku, imagen, id, cuentaId]
       );
     } else {
       await run(
-        `INSERT INTO productos (id, nombre, precio, costo, stock, sku, imagen, "createdAt", "cuentaId")
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [id, nombre, precio, costo, stock, sku, imagen, createdAt, cuentaId]
+        `INSERT INTO productos (id, nombre, precio, costo, stock, "stockAlmacen", sku, imagen, "createdAt", "cuentaId")
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, nombre, precio, costo, stock, stockAlmacen, sku, imagen, createdAt, cuentaId]
       );
     }
 

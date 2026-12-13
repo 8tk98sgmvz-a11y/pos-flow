@@ -3,7 +3,7 @@
 :root {
   color-scheme: light;
 
-  --ds-color-bg: 246 246 247; /* #F6F6F7 */
+  --ds-color-bg: 236 239 243; /* #ECEFF3 — las tarjetas blancas se separan del fondo */
   --ds-color-surface: 255 255 255;
   --ds-color-raised: 241 242 244; /* #F1F2F4 */
   --ds-color-overlay: 227 227 227; /* #E3E3E3 */
@@ -24,7 +24,7 @@
   --ds-color-danger: 217 45 32;
   --ds-color-warning: 185 137 0;
 
-  --ds-color-border: 227 227 227; /* #E3E3E3 as RGB for alpha */
+  --ds-color-border: 208 213 221; /* #D0D5DD */
   --ds-border-opacity: 1;
   --ds-border-strong-opacity: 1;
   --ds-separator: #e3e3e3;

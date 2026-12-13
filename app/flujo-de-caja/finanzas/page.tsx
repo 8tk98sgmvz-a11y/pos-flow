@@ -2,24 +2,25 @@
 
 import Link from 'next/link';
 import { FlujoShell } from '@/components/dashboard/flujo-shell';
+import { FastBackLink } from '@/components/shell/FastBackLink';
 import { Text } from '@/components/ui';
 import { seccionesFinanzas } from '@/lib/finanzas/enlaces';
 
 export default function FinanzasFlujoPage() {
   return (
     <FlujoShell>
-      <Link href="/flujo-de-caja" className="text-caption text-primary">
-        Flujo
-      </Link>
+      <FastBackLink href="/flujo-de-caja" className="text-caption text-primary">
+        ← Flujo
+      </FastBackLink>
       <Text as="h2" variant="headline" className="mt-ds-1 mb-ds-4">
         Finanzas
       </Text>
-      <div className="glass-card max-w-lg overflow-hidden">
+      <div className="grid max-w-3xl gap-2">
         {seccionesFinanzas.map((seccion) => (
           <Link
             key={seccion.href}
             href={seccion.href}
-            className="flex items-center justify-between gap-ds-3 px-ds-4 py-ds-4 border-b border-[rgb(var(--ds-color-border)_/_var(--ds-border-opacity))] last:border-0 hover:bg-white/[0.04]"
+            className="flex items-center justify-between gap-3 rounded-2xl border border-[#D0D5DD] bg-white px-4 py-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.05)] hover:border-[#1A1A1A]"
           >
             <span>
               <Text as="span" variant="body" className="block">

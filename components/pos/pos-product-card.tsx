@@ -2,12 +2,14 @@ export function PosProductCard({
   nombre,
   precio,
   stock,
+  lugar = 'Tienda',
   onAdd,
 }: {
   nombre: string;
   precio: number;
   costo?: number;
   stock: number;
+  lugar?: string;
   sku?: string;
   onAdd: () => void;
   onRestock?: () => void;
@@ -19,7 +21,7 @@ export function PosProductCard({
     <button
       type="button"
       onClick={onAdd}
-      className="flex h-auto w-full flex-col items-start gap-1.5 rounded-2xl border border-[#E3E3E3] bg-white px-3 py-3 text-left transition hover:bg-[#F1F2F4]"
+      className="flex h-auto w-full flex-col items-start gap-1.5 rounded-2xl border border-[#D0D5DD] bg-white px-3 py-3 text-left shadow-[0_1px_2px_rgba(16,24,40,0.05)] transition hover:border-[#1A1A1A]"
     >
       <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#F1F2F4] text-[12px] font-semibold text-[#616161]">
         {String(nombre || '?').slice(0, 1).toUpperCase()}
@@ -33,7 +35,7 @@ export function PosProductCard({
       </span>
       <span className="flex items-center gap-1.5 text-[12px] tabular-nums text-[#616161]">
         <span className={ok ? 'text-[#008060]' : 'text-[#d92d20]'}>●</span>
-        {ok ? `${n} disponibles` : 'Agotado'}
+        {ok ? `${n} en ${lugar}` : `Agotado en ${lugar}`}
       </span>
     </button>
   );

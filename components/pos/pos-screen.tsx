@@ -36,6 +36,7 @@ export function PosScreen() {
     >
       <PosWorkspace>
         <PosCatalog
+          lugar={pos.ubicacion}
           searchRef={pos.searchRef}
           searchTerm={pos.searchTerm}
           onSearchChange={pos.setSearchTerm}
@@ -51,6 +52,7 @@ export function PosScreen() {
           onRestock={pos.reponerUno}
         />
         <PosCart
+          lugar={pos.ubicacion}
           carrito={pos.carrito}
           onMas={pos.masCantidad}
           onMenos={pos.menosCantidad}

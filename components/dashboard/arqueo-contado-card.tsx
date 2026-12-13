@@ -12,12 +12,13 @@ export function ArqueoContadoCard({
 }) {
   return (
     <ArqueoCard>
-      <p className="text-[13px] text-slate-400 mb-2">¿Cuánto hay en el cajón?</p>
+      <p className="mb-2 text-[13px] text-[#616161]">¿Cuánto hay en el cajón?</p>
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
         type="number"
-        className="w-full h-11 rounded-lg bg-background border border-white/10 px-3 font-mono"
+        inputMode="decimal"
+        className="h-12 w-full rounded-xl border border-[#D0D5DD] bg-[#F7F8FA] px-3 text-[22px] font-semibold tabular-nums text-[#1A1A1A] outline-none focus:border-[#1A1A1A]"
         placeholder="0.00"
       />
       <ArqueoButton variant="primary" onClick={onSave}>

@@ -1,5 +1,3 @@
-import { Button } from '@/components/ui';
-
 const METODOS = ['Efectivo', 'Yape', 'Plin', 'Tarjeta'] as const;
 
 export function PosPaymentMethods({
@@ -32,9 +30,13 @@ export function PosPaymentMethods({
           );
         })}
       </div>
-      <Button variant="secondary" className="h-9 w-full text-[12px]" onClick={onFiado}>
-        Fiado
-      </Button>
+      <button
+        type="button"
+        onClick={onFiado}
+        className="h-11 w-full rounded-xl border border-[#C4A35A] bg-[#FFF8E8] text-[13px] font-semibold text-[#7A5B00]"
+      >
+        Fiado · no entra a caja
+      </button>
     </div>
   );
 }

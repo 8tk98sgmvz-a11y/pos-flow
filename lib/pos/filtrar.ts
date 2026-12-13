@@ -6,5 +6,5 @@ export function filtrarProductos(productos: readonly ProductoPos[], searchTerm: 
   if (q) {
     return filterByQuery(productos, q, (p) => [String(p.nombre || ''), String(p.sku || '')]);
   }
-  return productos.filter((p) => Number(p.costo || 0) > 0 && Number(p.stock || 0) > 0);
+  return productos.filter((p) => Number(p.costo || 0) > 0);
 }

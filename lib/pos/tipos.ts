@@ -3,7 +3,10 @@ export type ProductoPos = {
   nombre: string;
   precio: number;
   costo: number;
+  /** Stock de la ubicación que se está vendiendo. */
   stock: number;
+  stockTienda?: number;
+  stockAlmacen?: number;
   sku: string;
   imagen: string;
 };

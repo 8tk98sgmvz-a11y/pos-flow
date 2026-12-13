@@ -18,7 +18,11 @@ export async function guardarProducto(p: ProductoPos) {
     await fetch('/api/productos', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(p),
+      body: JSON.stringify({
+      ...p,
+      stock: Number(p.stockTienda ?? p.stock ?? 0),
+      stockAlmacen: Number(p.stockAlmacen || 0),
+    }),
     });
   } catch {
     /* fallback local */
@@ -28,12 +32,18 @@ export async function guardarProducto(p: ProductoPos) {
 export async function cargarProductos(): Promise<ProductoPos[]> {
   try {
     const fromDb = await listarProductos();
-    return fromDb.map((p) => ({
-      ...p,
-      precio: Number(p.precio || 0),
-      costo: Number(p.costo || 0),
-      stock: Number(p.stock || 0),
-    }));
+    return fromDb.map((p) => {
+      const stockTienda = Number(p.stock || 0);
+      const stockAlmacen = Number(p.stockAlmacen || 0);
+      return {
+        ...p,
+        precio: Number(p.precio || 0),
+        costo: Number(p.costo || 0),
+        stock: stockTienda,
+        stockTienda,
+        stockAlmacen,
+      };
+    });
   } catch {
     return [];
   }

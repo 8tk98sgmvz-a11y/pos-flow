@@ -33,7 +33,7 @@ function medio(canal?: string) {
   if (c === 'PLIN') return 'Plin';
   if (c === 'TARJETA') return 'Tarjeta';
   if (c === 'BANCO') return 'Banco';
-  if (c === 'FIADO') return 'Por cobrar';
+  if (c === 'FIADO') return 'Fiado por cobrar';
   if (c === 'EFECTIVO') return 'Efectivo';
   return canal || 'Pago';
 }
@@ -161,7 +161,9 @@ export function MovimientosLista({
             key={fila.id}
             type="button"
             onClick={() => setAbierta(fila.ficha)}
-            className="w-full flex justify-between items-center gap-ds-3 border-t border-[rgb(var(--ds-color-border)_/_var(--ds-border-opacity))] first:border-0 py-ds-3 text-left hover:bg-surface-raised"
+            className={`flex w-full items-center justify-between gap-3 border-t border-[#E4E7EC] py-3 text-left first:border-0 hover:bg-[#F7F8FA] ${
+              fila.tono === 'warning' ? 'bg-[#FFF9EE]' : ''
+            }`}
           >
             <span className="min-w-0">
               <Text as="span" variant="body" className="block truncate">
@@ -175,9 +177,9 @@ export function MovimientosLista({
             <Text
               as="span"
               variant="body"
-              className={
-                fila.tono === 'warning' ? 'text-warning shrink-0' : fila.tono === 'danger' ? 'text-danger shrink-0' : 'text-success shrink-0'
-              }
+              className={`shrink-0 text-[15px] font-semibold tabular-nums ${
+                fila.tono === 'warning' ? 'text-[#8A6A00]' : fila.tono === 'danger' ? 'text-[#D92D20]' : 'text-[#008060]'
+              }`}
             >
               {soles(fila.monto)}
             </Text>

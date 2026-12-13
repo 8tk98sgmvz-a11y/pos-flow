@@ -13,6 +13,7 @@ type CatalogProduct = {
 };
 
 export function PosCatalog<T extends CatalogProduct>({
+  lugar = 'Tienda',
   searchRef,
   searchTerm,
   onSearchChange,
@@ -21,6 +22,7 @@ export function PosCatalog<T extends CatalogProduct>({
   onAdd,
   onRestock,
 }: {
+  lugar?: string;
   searchRef: RefObject<HTMLInputElement | null>;
   searchTerm: string;
   onSearchChange: (v: string) => void;
@@ -32,6 +34,7 @@ export function PosCatalog<T extends CatalogProduct>({
   return (
     <div className="min-w-0 lg:col-span-2">
       <PosSearch ref={searchRef} value={searchTerm} onChange={onSearchChange} onKeyDown={onSearchKeyDown} />
+      <p className="mb-2 mt-2 text-[12px] font-medium text-[#616161]">Vendiendo en {lugar}</p>
       {productos.length === 0 ? (
         <p className="py-8 text-center text-[13px] text-muted">Sin productos. Usa + Producto.</p>
       ) : (
@@ -41,6 +44,7 @@ export function PosCatalog<T extends CatalogProduct>({
               key={prod.id}
               nombre={prod.nombre}
               precio={prod.precio}
+              lugar={lugar}
               stock={prod.stock}
               onAdd={() => onAdd(prod)}
               onRestock={() => onRestock(prod)}

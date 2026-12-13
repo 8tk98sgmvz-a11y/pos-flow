@@ -1,5 +1,36 @@
+import type { UbicacionActiva } from '@/lib/inventario/ubicacion';
 import { money } from '@/lib/money';
 import type { ItemCarrito, ProductoPos } from './tipos';
+
+export function verEnUbicacion(p: ProductoPos, u: UbicacionActiva): ProductoPos {
+  const stockTienda = Number(p.stockTienda ?? p.stock ?? 0);
+  const stockAlmacen = Number(p.stockAlmacen ?? 0);
+  return {
+    ...p,
+    stockTienda,
+    stockAlmacen,
+    stock: u === 'Almacén' ? stockAlmacen : stockTienda,
+  };
+}
+
+/** Descuenta la ubicación activa y deja el otro depósito intacto. */
+export function descontarEn(productos: ProductoPos[], items: ItemCarrito[], u: UbicacionActiva) {
+  return productos.map((p) => {
+    const hit = items.find((i) => i.id === p.id);
+    if (!hit || String(p.id || '').startsWith('rapida-')) return verEnUbicacion(p, u);
+    const qty = Number(hit.quantity || 0);
+    if (u === 'Almacén') {
+      return verEnUbicacion(
+        { ...p, stockAlmacen: Math.max(0, Number(p.stockAlmacen || 0) - qty) },
+        u
+      );
+    }
+    return verEnUbicacion(
+      { ...p, stockTienda: Math.max(0, Number(p.stockTienda ?? p.stock ?? 0) - qty) },
+      u
+    );
+  });
+}
 
 export function totalCarrito(carrito: ItemCarrito[]) {
   return money(carrito.reduce((acc, item) => acc + Number(item.precio || 0) * Number(item.quantity || 0), 0));

@@ -1,28 +1,30 @@
 'use client';
 
-import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
-import { registrarFiado } from '@/lib/cxc';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import { onLive, pingLive } from '@/lib/live';
 import { anotarPendiente, quitarPendiente } from '@/lib/optimistic';
-import { sonarCobro } from '@/lib/sonido';
 import { isolateAsync } from '@/lib/isolate';
+import { sonarCobro } from '@/lib/sonido';
 import { runAfterSale } from '@/lib/pos-after-sale';
+import { registrarVenta } from '@/lib/services/venta';
 import { metodoPorTecla, teclaEnCampo } from './atajos';
 import { toCanal, pideNombre } from './canal';
 import {
   agregarUnidad,
-  bajarStock,
   cambiarCantidad,
   costoCarrito,
+  descontarEn,
   itemVentaRapida,
   totalCarrito,
+  verEnUbicacion,
 } from './carrito';
+import { useUbicacion } from '@/lib/shell/ubicacion';
 import { efectivoCorto, recibidoDe, vueltoDe } from './efectivo';
 import { filtrarProductos } from './filtrar';
 import { cargarProductos, guardarProducto } from './productos';
 import { imprimirTicket } from './ticket';
 import type { ItemCarrito, ProductoPos, TicketSnap, VentaHoy } from './tipos';
-import { anularVenta, listarVentasHoy, postVenta } from './venta';
+import { anularVenta, listarVentasHoy } from './venta';
 
 export function usePos() {
   const [metodoPago, setMetodoPago] = useState('Efectivo');
@@ -48,6 +50,7 @@ export function usePos() {
   const [imagen, setImagen] = useState('');
 
   const [productos, setProductos] = useState<ProductoPos[]>([]);
+  const ubicacion = useUbicacion();
   const [carrito, setCarrito] = useState<ItemCarrito[]>([]);
   const lastTicket = useRef<TicketSnap | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -104,7 +107,11 @@ export function usePos() {
   const rec = recibidoDe(metodoPago, recibido, total);
   const vuelto = vueltoDe(rec, total);
   const corto = efectivoCorto(metodoPago, total, rec);
-  const productosFiltrados = filtrarProductos(productos, searchTerm);
+  const productosVisibles = useMemo(
+    () => productos.map((p) => verEnUbicacion(p, ubicacion)),
+    [productos, ubicacion]
+  );
+  const productosFiltrados = filtrarProductos(productosVisibles, searchTerm);
 
   const addToCart = (prod: ProductoPos) => {
     setCarrito((prev) => {
@@ -116,7 +123,7 @@ export function usePos() {
   };
 
   const masCantidad = (id: string) => {
-    const prod = productos.find((p) => p.id === id);
+    const prod = productosVisibles.find((p) => p.id === id);
     const max = id.startsWith('rapida-') ? undefined : Number(prod?.stock || 0);
     setCarrito((prev) => {
       const next = cambiarCantidad(prev, id, 1, max);
@@ -143,10 +150,14 @@ export function usePos() {
   };
 
   const reponerUno = async (prod: ProductoPos) => {
-    const updated = { ...prod, stock: Number(prod.stock || 0) + 1 };
+    const base = verEnUbicacion(prod, ubicacion);
+    const updated =
+      ubicacion === 'Almacén'
+        ? verEnUbicacion({ ...base, stockAlmacen: Number(base.stockAlmacen || 0) + 1 }, ubicacion)
+        : verEnUbicacion({ ...base, stockTienda: Number(base.stockTienda ?? base.stock ?? 0) + 1 }, ubicacion);
     setProductos(productos.map((p) => (p.id === prod.id ? updated : p)));
     await guardarProducto(updated);
-    setToast(`+1 ${prod.nombre} · stock ${updated.stock}`);
+    setToast(`+1 ${prod.nombre} · ${updated.stock} en ${ubicacion}`);
   };
 
   const handleSearchEnter = async (e: KeyboardEvent<HTMLInputElement>) => {
@@ -187,12 +198,15 @@ export function usePos() {
       setToast('Nombre y precio son obligatorios');
       return;
     }
+    const qty = Number(stock || 0);
     const row: ProductoPos = {
       id: `${Date.now()}`,
       nombre: nombre.trim(),
       precio: Number(precio || 0),
       costo: Number(costo || 0),
-      stock: Number(stock || 0),
+      stock: qty,
+      stockTienda: ubicacion === 'Almacén' ? 0 : qty,
+      stockAlmacen: ubicacion === 'Almacén' ? qty : 0,
       sku: sku.trim(),
       imagen,
     };
@@ -241,13 +255,23 @@ export function usePos() {
     setCarrito([]);
     setRecibido('');
     setPagador('');
-    setProductos((prev) => bajarStock(prev, items));
+    setProductos((prev) => descontarEn(prev, items, ubicacion));
     anotarPendiente({ id: ventaId, createdAt, montoTotal: total, canal, descripcion, cliente });
     sonarCobro();
     setToast(`Cobrado S/ ${total.toFixed(2)}`);
 
     try {
-      await postVenta(ventaId, createdAt, canal, descripcion, items, total, costoTotal, cliente);
+      await registrarVenta({
+        id: ventaId,
+        createdAt,
+        canal,
+        descripcion,
+        items,
+        montoTotal: total,
+        costoTotal,
+        cliente,
+        ubicacion,
+      });
       quitarPendiente(ventaId);
       runAfterSale(items.filter((i) => !String(i.id).startsWith('rapida-')));
       void recargarVentas();
@@ -257,7 +281,7 @@ export function usePos() {
       quitarPendiente(ventaId);
       setCarrito(items);
       void recargar();
-      setToast('Error al guardar la venta');
+      setToast(e instanceof Error ? e.message : 'Error al guardar la venta');
     } finally {
       busy.current = false;
       setSearchTerm('');
@@ -300,7 +324,7 @@ export function usePos() {
     setFiadoOpen(false);
     setClienteFiado('');
     setTelFiado('');
-    setProductos((prev) => bajarStock(prev, items));
+    setProductos((prev) => descontarEn(prev, items, ubicacion));
     anotarPendiente({
       id: ventaId,
       createdAt,
@@ -310,38 +334,28 @@ export function usePos() {
     });
     setToast('Fiado registrado · no entra a caja');
 
-    let ventaOk = false;
     try {
-      await postVenta(
-        ventaId,
+      await registrarVenta({
+        id: ventaId,
         createdAt,
-        'FIADO',
-        `FIADO ${cliente} · ${items.map((i) => i.nombre).join(', ')}`,
+        canal: 'FIADO',
+        descripcion: `FIADO ${cliente} · ${items.map((i) => i.nombre).join(', ')}`,
         items,
-        total,
-        costoTotal
-      );
-      ventaOk = true;
-      await registrarFiado({
+        montoTotal: total,
+        costoTotal,
         cliente,
-        descripcion,
-        monto: total,
-        ventaId,
-        telefono: tel,
+        fiado: { cliente, telefono: tel },
+        ubicacion,
       });
       quitarPendiente(ventaId);
       runAfterSale(items);
       void recargarVentas();
       pingLive();
-    } catch {
+    } catch (e) {
       quitarPendiente(ventaId);
-      if (!ventaOk) {
-        setCarrito(items);
-        void recargar();
-        setToast('Error al guardar el fiado');
-      } else {
-        setToast('La venta quedó fiada, pero la deuda no se anotó');
-      }
+      setCarrito(items);
+      void recargar();
+      setToast(e instanceof Error ? e.message : 'Error al guardar el fiado');
     } finally {
       busy.current = false;
       setSearchTerm('');
@@ -354,6 +368,7 @@ export function usePos() {
     searchRef,
     searchTerm,
     setSearchTerm,
+    ubicacion,
     productosFiltrados,
     addToCart,
     masCantidad,

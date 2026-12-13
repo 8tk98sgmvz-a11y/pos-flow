@@ -12,7 +12,7 @@ export function PosCheckout(p: PosCheckoutProps) {
       <PosCheckoutFields {...p} />
       <Button
         variant="primary"
-        className="mt-4 h-12 w-full text-[15px] font-semibold tracking-[-0.01em]"
+        className="mt-4 h-14 w-full rounded-xl text-[16px] font-semibold tracking-[-0.02em]"
         onClick={p.onCobrar}
         disabled={p.vacio || p.efectivoCorto || faltaNombre}
       >

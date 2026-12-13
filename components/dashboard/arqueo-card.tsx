@@ -8,6 +8,8 @@ export function ArqueoCard({
   className?: string;
 }) {
   return (
-    <div className={`bg-surface border border-white/10 rounded-2xl p-4 ${className}`}>{children}</div>
+    <div className={`rounded-2xl border border-[#D0D5DD] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.06)] ${className}`}>
+      {children}
+    </div>
   );
 }

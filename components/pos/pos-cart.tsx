@@ -8,6 +8,7 @@ import { PosVentasHoy, type VentaHoy } from './pos-ventas-hoy';
 type Linea = { id: string; nombre: string; quantity: number; precio: number };
 
 export function PosCart({
+  lugar = 'Tienda',
   carrito,
   onMas,
   onMenos,
@@ -24,6 +25,7 @@ export function PosCart({
   onDetalle,
   ...pago
 }: {
+  lugar?: string;
   carrito: Linea[];
   onMas: (id: string) => void;
   onMenos: (id: string) => void;
@@ -40,9 +42,12 @@ export function PosCart({
   onDetalle: (v: VentaHoy) => void;
 } & Omit<PosCheckoutProps, 'vacio'>) {
   return (
-    <Card className="w-full rounded-2xl border border-[#E3E3E3] bg-white p-4 shadow-none lg:sticky lg:top-[4.5rem]">
+    <Card className="w-full rounded-2xl border border-[#D0D5DD] bg-white p-4 shadow-[0_10px_28px_rgba(16,24,40,0.08)] lg:sticky lg:top-4">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <Text variant="headline">Carrito</Text>
+        <div>
+          <Text variant="headline">Cobro</Text>
+          <p className="text-[12px] text-[#616161]">Sale de {lugar}</p>
+        </div>
         <Button variant="secondary" className="h-8 px-2.5 text-[12px]" onClick={onAbrirRapida}>
           Venta rápida
         </Button>

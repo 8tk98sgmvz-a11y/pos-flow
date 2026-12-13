@@ -168,6 +168,27 @@ const SCHEMA = [
     nombre TEXT NOT NULL,
     usos INTEGER NOT NULL DEFAULT 0
   )`,
+  `CREATE TABLE IF NOT EXISTS movimientos_inventario (
+    id TEXT PRIMARY KEY,
+    "createdAt" TEXT NOT NULL,
+    tipo TEXT NOT NULL,
+    sku TEXT NOT NULL DEFAULT '',
+    codigo TEXT NOT NULL DEFAULT '',
+    cantidad DOUBLE PRECISION NOT NULL DEFAULT 0,
+    origen TEXT NOT NULL DEFAULT '',
+    destino TEXT NOT NULL DEFAULT '',
+    "refId" TEXT NOT NULL DEFAULT '',
+    nota TEXT NOT NULL DEFAULT ''
+  )`,
+  `CREATE TABLE IF NOT EXISTS auditoria (
+    id TEXT PRIMARY KEY,
+    "createdAt" TEXT NOT NULL,
+    usuario TEXT NOT NULL DEFAULT '',
+    accion TEXT NOT NULL,
+    entidad TEXT NOT NULL,
+    "entidadId" TEXT NOT NULL DEFAULT '',
+    detalle TEXT NOT NULL DEFAULT ''
+  )`,
 ];
 
 const TENANT_TABLES = [
@@ -188,6 +209,8 @@ const TENANT_TABLES = [
   'descuentos',
   'tarjetas_regalo',
   'etiquetas',
+  'movimientos_inventario',
+  'auditoria',
 ] as const;
 
 let pool: Pool | null = null;
@@ -234,6 +257,21 @@ export async function ensureSchema() {
         await client.query(`ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS mercado TEXT`);
         await client.query(
           `CREATE UNIQUE INDEX IF NOT EXISTS etiquetas_cuenta_nombre ON etiquetas ("cuentaId", lower(nombre))`
+        );
+        await client.query(
+          `ALTER TABLE unidades ADD COLUMN IF NOT EXISTS ubicacion TEXT NOT NULL DEFAULT 'Tienda'`
+        );
+        await client.query(
+          `ALTER TABLE productos ADD COLUMN IF NOT EXISTS "stockAlmacen" DOUBLE PRECISION NOT NULL DEFAULT 0`
+        );
+        await client.query(
+          `ALTER TABLE ventas ADD COLUMN IF NOT EXISTS ubicacion TEXT NOT NULL DEFAULT 'Tienda'`
+        );
+        await client.query(
+          `CREATE INDEX IF NOT EXISTS mov_inv_cuenta_created ON movimientos_inventario ("cuentaId", "createdAt")`
+        );
+        await client.query(
+          `CREATE INDEX IF NOT EXISTS auditoria_cuenta_created ON auditoria ("cuentaId", "createdAt")`
         );
         await client.query(
           `INSERT INTO cuentas (id, correo, clave, nombre, ruc, whatsapp, yape, "createdAt")
