@@ -1,5 +1,6 @@
 import { pingLive } from '@/lib/live';
 import type { ItemCarrito } from '@/lib/pos/tipos';
+import { encabezadoSupervisor } from '@/lib/supervisor';
 
 export type CobrarInput = {
   id?: string;
@@ -59,9 +60,12 @@ export async function registrarVenta(input: CobrarInput) {
 export async function anularVentaServicio(id: string) {
   const res = await fetch('/api/ventas', {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...encabezadoSupervisor() },
     body: JSON.stringify({ id, estado: 'ANULADA' }),
   });
-  if (!res.ok) throw new Error('No se pudo anular');
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || 'No se pudo anular');
+  }
   pingLive();
 }

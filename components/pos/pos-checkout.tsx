@@ -9,7 +9,7 @@ export function PosCheckout(p: PosCheckoutProps) {
   return (
     <div>
       <PosTotals total={p.total} />
-      {p.metodoPago === 'Tarjeta' && p.desglose ? (
+      {p.metodoPago === 'Tarjeta' && p.desglose && !p.divisionUi?.activo ? (
         <div className="mt-3 rounded-xl border border-[#D0D5DD] bg-white px-3 py-2.5 text-[13px]">
           <div className="flex justify-between text-[#616161]">
             <span>Bruto cobrado</span>
@@ -35,7 +35,7 @@ export function PosCheckout(p: PosCheckoutProps) {
         variant="primary"
         className="mt-4 h-14 w-full rounded-xl text-[16px] font-semibold tracking-[-0.02em]"
         onClick={p.onCobrar}
-        disabled={p.vacio || p.efectivoCorto || faltaNombre}
+        disabled={p.vacio || p.efectivoCorto || faltaNombre || p.bloqueado}
       >
         {p.efectivoCorto ? 'Falta efectivo' : p.textoCobrar || 'Cobrar'}
       </Button>

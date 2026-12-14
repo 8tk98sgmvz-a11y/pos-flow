@@ -117,7 +117,7 @@ export function usePos() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(''), 1200);
+    const t = setTimeout(() => setToast(''), 2400);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -288,7 +288,13 @@ export function usePos() {
         ? verEnUbicacion({ ...base, stockAlmacen: Number(base.stockAlmacen || 0) + 1 }, ubicacion)
         : verEnUbicacion({ ...base, stockTienda: Number(base.stockTienda ?? base.stock ?? 0) + 1 }, ubicacion);
     setProductos(productos.map((p) => (p.id === prod.id ? updated : p)));
-    await guardarProducto(updated);
+    try {
+      await guardarProducto(updated, { ajuste: true });
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : 'No se pudo reponer');
+      void recargar();
+      return;
+    }
     setToast(`+1 ${prod.nombre} · ${updated.stock} en ${ubicacion}`);
   };
 
@@ -342,6 +348,12 @@ export function usePos() {
       sku: sku.trim(),
       imagen,
     };
+    try {
+      await guardarProducto(row, { ajuste: true });
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : 'No se pudo guardar');
+      return;
+    }
     setProductos([row, ...productos]);
     setIsModalOpen(false);
     setNombre('');
@@ -351,7 +363,7 @@ export function usePos() {
     setSku('');
     setImagen('');
     setToast('Producto guardado');
-    void guardarProducto(row).then(() => pingLive());
+    pingLive();
   };
 
   const cerrarLink = async () => {
@@ -373,7 +385,20 @@ export function usePos() {
       if (carrito.length === 0) setToast('Carrito vacío');
       return;
     }
-    if (cobraConLink) {
+    if (dividido) {
+      if (division.error) {
+        setToast(division.error);
+        return;
+      }
+      if (division.efectivo > 0 && rec + 0.001 < division.efectivo) {
+        setToast(`En efectivo faltan S/ ${(division.efectivo - rec).toFixed(2)}`);
+        return;
+      }
+      if (division.partes.some((p) => p.canal !== 'EFECTIVO') && !pagador.trim()) {
+        setToast('Escribe el nombre completo');
+        return;
+      }
+    } else if (cobraConLink) {
       if (carrito.some((i) => String(i.id).startsWith('rapida-'))) {
         setToast('El link cobra productos del catálogo');
         return;
@@ -394,36 +419,50 @@ export function usePos() {
       }
       return;
     }
-    if (metodoPago === 'Efectivo' && rec + 0.001 < total) {
+    if (!dividido && metodoPago === 'Efectivo' && rec + 0.001 < total) {
       setToast(`En efectivo faltan S/ ${(total - rec).toFixed(2)}`);
       return;
     }
-    if (pideNombre(metodoPago) && !pagador.trim()) {
+    if (!dividido && pideNombre(metodoPago) && !pagador.trim()) {
       setToast('Escribe el nombre completo');
       return;
     }
 
     const items = carrito;
+    const partes = dividido ? division.partes : undefined;
+    const canal = dividido ? 'MIXTO' : toCanal(metodoPago);
+    const cliente =
+      (dividido ? division.partes.some((p) => p.canal !== 'EFECTIVO') : pideNombre(metodoPago)) && pagador.trim()
+        ? pagador.trim()
+        : '';
     const snap: TicketSnap = {
       items: items.map((i) => ({ nombre: i.nombre, quantity: i.quantity, precio: i.precio })),
       total,
-      canal: metodoPago,
-      recibido: rec,
+      canal: dividido ? textoPartes(division.partes) : metodoPago,
+      recibido: dividido ? (division.efectivo > 0 ? rec : 0) : rec,
       vuelto: vuelto > 0 ? vuelto : 0,
     };
     lastTicket.current = snap;
     const descripcion = items.map((i) => `${i.nombre} x${i.quantity}`).join(', ');
     const ventaId = `v-${Date.now()}`;
     const createdAt = new Date().toISOString();
-    const canal = toCanal(metodoPago);
-    const cliente = pideNombre(metodoPago) ? pagador.trim() : '';
 
     busy.current = true;
     setCarrito([]);
     setRecibido('');
     setPagador('');
+    setNotaVenta('');
+    setDividido(false);
     setProductos((prev) => descontarEn(prev, items, ubicacion));
-    anotarPendiente({ id: ventaId, createdAt, montoTotal: total, canal, descripcion, cliente });
+    anotarPendiente({
+      id: ventaId,
+      createdAt,
+      montoTotal: total,
+      canal,
+      descripcion,
+      cliente,
+      partes: partes ? JSON.stringify(partes) : undefined,
+    });
     sonarCobro();
     setToast(`Cobrado S/ ${total.toFixed(2)}`);
 
@@ -438,6 +477,7 @@ export function usePos() {
         costoTotal,
         cliente,
         ubicacion,
+        partes,
       });
       if (venta?.pago) {
         setToast(`Cobrado S/ ${Number(venta.pago.montoBruto).toFixed(2)} · neto S/ ${Number(venta.pago.montoNeto).toFixed(2)}`);
@@ -468,8 +508,8 @@ export function usePos() {
       setDetalle(null);
       void recargar();
       void recargarVentas();
-    } catch {
-      setToast('No se pudo anular');
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : 'No se pudo anular');
     } finally {
       busy.current = false;
     }
@@ -533,8 +573,71 @@ export function usePos() {
     }
   };
 
+  const publicarEspera = (rows: VentaEspera[]) => {
+    const next = rows.slice(0, 20);
+    guardarEspera(next);
+    setEspera(next);
+  };
+
+  const pausar = () => {
+    if (!carrito.length) {
+      setToast('No hay venta para pausar');
+      return;
+    }
+    publicarEspera([
+      {
+        id: `e-${Date.now()}`,
+        at: new Date().toISOString(),
+        ubicacion,
+        nota: notaVenta.trim(),
+        items: carrito,
+      },
+      ...espera,
+    ]);
+    setCarrito([]);
+    setRecibido('');
+    setNotaVenta('');
+    setToast('Venta en espera');
+  };
+
+  const retomar = (id: string) => {
+    const row = espera.find((e) => e.id === id);
+    if (!row) return;
+    let next = espera.filter((e) => e.id !== id);
+    if (carrito.length) {
+      next = [
+        {
+          id: `e-${Date.now()}`,
+          at: new Date().toISOString(),
+          ubicacion,
+          nota: notaVenta.trim(),
+          items: carrito,
+        },
+        ...next,
+      ];
+    }
+    publicarEspera(next);
+    setCarrito(row.items);
+    setNotaVenta(row.nota);
+    if ((row.ubicacion === 'Tienda' || row.ubicacion === 'Almacén') && row.ubicacion !== ubicacion) {
+      guardarUbicacion(row.ubicacion);
+    }
+    setToast(row.nota ? `Retomada · ${row.nota}` : 'Venta retomada');
+  };
+
+  const quitarEspera = (id: string) => publicarEspera(espera.filter((e) => e.id !== id));
+
+  const alternarDividido = () => {
+    if (!dividido) {
+      setFilasDivision([{ metodo: 'Efectivo', monto: total > 0 ? total.toFixed(2) : '' }]);
+      setCierreDivision(metodoPago === 'Efectivo' ? 'Yape' : metodoPago);
+    }
+    setDividido((v) => !v);
+  };
+
   return {
     toast,
+    catalogo: productos,
     searchRef,
     searchTerm,
     setSearchTerm,
@@ -558,7 +661,39 @@ export function usePos() {
     rec,
     vuelto,
     cobrar,
-    textoCobrar: generandoLink ? 'Generando link…' : cobraConLink ? 'Cobrar con link / QR' : 'Cobrar',
+    textoCobrar: generandoLink
+      ? 'Generando link…'
+      : dividido && division.error
+        ? 'Cuadra el pago'
+        : dividido
+          ? 'Cobrar dividido'
+          : cobraConLink
+            ? 'Cobrar con link / QR'
+            : 'Cobrar',
+    bloqueado: dividido && !!division.error,
+    dividido,
+    division,
+    filasDivision,
+    setFilaDivision: (i: number, patch: Partial<FilaDivision>) =>
+      setFilasDivision((prev) => prev.map((fila, idx) => (idx === i ? { ...fila, ...patch } : fila))),
+    agregarFilaDivision: () =>
+      setFilasDivision((prev) => (prev.length >= 2 ? prev : [...prev, { metodo: 'Plin', monto: '' }])),
+    quitarFilaDivision: (i: number) =>
+      setFilasDivision((prev) => (prev.length <= 1 ? prev : prev.filter((_, idx) => idx !== i))),
+    cierreDivision,
+    setCierreDivision,
+    alternarDividido,
+    comisionTarjeta:
+      division.tarjeta > 0 && pasarela
+        ? { nombre: pasarela.nombre, ...calcularLiquidacion(division.tarjeta, pasarela.comisionPct) }
+        : null,
+    notaVenta,
+    setNotaVenta,
+    espera,
+    pausar,
+    retomar,
+    quitarEspera,
+    avisar: setToast,
     cobraConLink,
     link,
     cerrarLink,

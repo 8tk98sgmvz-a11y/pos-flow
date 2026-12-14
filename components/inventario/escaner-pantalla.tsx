@@ -325,7 +325,7 @@ export function EscanerPantalla({
               ubicacion === 'Almacén'
                 ? { ...linea.producto, stockAlmacen: qty }
                 : { ...linea.producto, stock: qty };
-            recordar(await persistirProducto(next));
+            recordar(await persistirProducto(next, 'INGRESO'));
           }
           const sku = linea.producto.sku || linea.producto.barcode;
           for (const serie of linea.series) {
@@ -344,7 +344,7 @@ export function EscanerPantalla({
             ubicacion === 'Almacén'
               ? { ...linea.producto, stockAlmacen: qty }
               : { ...linea.producto, stock: qty };
-          recordar(await persistirProducto(next));
+          recordar(await persistirProducto(next, 'CONTEO'));
         }
         setLineas([]);
         setRevision(false);

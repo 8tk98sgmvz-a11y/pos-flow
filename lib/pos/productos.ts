@@ -1,5 +1,6 @@
 import type { ProductoPos } from './tipos';
 import { esProductoDemo } from '@/lib/productos-demo';
+import { encabezadoSupervisor } from '@/lib/supervisor';
 
 export async function listarProductos(): Promise<ProductoPos[]> {
   try {
@@ -13,19 +14,21 @@ export async function listarProductos(): Promise<ProductoPos[]> {
   }
 }
 
-export async function guardarProducto(p: ProductoPos) {
-  try {
-    await fetch('/api/productos', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+export async function guardarProducto(p: ProductoPos, extra?: { ajuste?: boolean }) {
+  const res = await fetch('/api/productos', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...encabezadoSupervisor() },
+    body: JSON.stringify({
       ...p,
+      ajuste: extra?.ajuste || undefined,
       stock: Number(p.stockTienda ?? p.stock ?? 0),
       stockAlmacen: Number(p.stockAlmacen || 0),
+      stockMinimo: Number(p.stockMinimo || 0),
     }),
-    });
-  } catch {
-    /* fallback local */
+  });
+  if (res.status === 403) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || 'Pide la clave de supervisor');
   }
 }
 
@@ -42,6 +45,7 @@ export async function cargarProductos(): Promise<ProductoPos[]> {
         stock: stockTienda,
         stockTienda,
         stockAlmacen,
+        stockMinimo: Number(p.stockMinimo || 0),
         barcode: String(p.barcode || ''),
       };
     });

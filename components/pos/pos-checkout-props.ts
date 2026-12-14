@@ -16,6 +16,21 @@ export type PosCheckoutProps = {
   showReprint: boolean;
   onReprint: () => void;
   vacio: boolean;
+  bloqueado?: boolean;
+  divisionUi?: {
+    activo: boolean;
+    filas: { metodo: string; monto: string }[];
+    cierre: string;
+    resto: number;
+    efectivo: number;
+    error: string;
+    comision: { nombre: string; comisionPct: number; comisionMonto: number; montoNeto: number } | null;
+    onToggle: () => void;
+    onFila: (i: number, patch: { metodo?: string; monto?: string }) => void;
+    onAgregar: () => void;
+    onQuitar: (i: number) => void;
+    onCierre: (m: string) => void;
+  };
   desglose?: {
     nombre: string;
     montoBruto: number;

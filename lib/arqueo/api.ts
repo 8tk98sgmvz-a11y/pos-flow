@@ -1,4 +1,12 @@
+import { encabezadoSupervisor } from '@/lib/supervisor';
 import type { ArqueoCierre } from './calcular';
+
+export type ResultadoCierre = {
+  declarado: number;
+  sistema: number;
+  diferencia: number;
+  resultado: 'exacto' | 'sobrante' | 'faltante';
+};
 
 export async function listarCierres(): Promise<ArqueoCierre[]> {
   try {
@@ -21,7 +29,20 @@ export async function leerSistema(): Promise<number> {
   }
 }
 
-export async function enviarArqueo(body: { declarado: number; sistema: number; diferencia: number }) {
-  const { apiSend } = await import('@/lib/live');
-  await apiSend('/api/arqueo', 'POST', body);
+export async function enviarArqueo(declarado: number): Promise<ResultadoCierre> {
+  const res = await fetch('/api/arqueo', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...encabezadoSupervisor() },
+    body: JSON.stringify({ declarado }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'No se pudo cerrar la caja');
+  const { pingLive } = await import('@/lib/live');
+  pingLive();
+  return {
+    declarado: Number(data.declarado || 0),
+    sistema: Number(data.sistema || 0),
+    diferencia: Number(data.diferencia || 0),
+    resultado: data.resultado === 'sobrante' || data.resultado === 'faltante' ? data.resultado : 'exacto',
+  };
 }

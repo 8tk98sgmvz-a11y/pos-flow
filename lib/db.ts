@@ -221,6 +221,11 @@ const SCHEMA = [
     "cobroToken" TEXT NOT NULL DEFAULT '',
     "checkoutJson" TEXT NOT NULL DEFAULT ''
   )`,
+  `CREATE TABLE IF NOT EXISTS claves_supervisor (
+    "cuentaId" TEXT PRIMARY KEY,
+    hash TEXT NOT NULL,
+    "updatedAt" TEXT NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS devoluciones (
     id TEXT PRIMARY KEY,
     "createdAt" TEXT NOT NULL,
@@ -274,6 +279,7 @@ const TENANT_TABLES = [
   'pasarelas',
   'pagos',
   'pagos_eventos',
+  'claves_supervisor',
   'devoluciones',
   'devolucion_items',
 ] as const;
@@ -331,6 +337,9 @@ export async function ensureSchema() {
         );
         await client.query(
           `ALTER TABLE productos ADD COLUMN IF NOT EXISTS barcode TEXT NOT NULL DEFAULT ''`
+        );
+        await client.query(
+          `ALTER TABLE productos ADD COLUMN IF NOT EXISTS "stockMinimo" DOUBLE PRECISION NOT NULL DEFAULT 0`
         );
         await client.query(
           `ALTER TABLE ventas ADD COLUMN IF NOT EXISTS ubicacion TEXT NOT NULL DEFAULT 'Tienda'`

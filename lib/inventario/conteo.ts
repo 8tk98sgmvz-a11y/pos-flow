@@ -75,12 +75,12 @@ export async function buscarEnCatalogo(codigo: string, catalogo: ProductoConteo[
   return { ok: false, codigo: codigo.trim() };
 }
 
-export async function persistirProducto(p: ProductoConteo) {
-  await guardar(p);
+export async function persistirProducto(p: ProductoConteo, movimiento?: string) {
+  await guardar(movimiento ? { ...p, movimiento } : p);
   return p;
 }
 
-async function guardar(p: ProductoConteo) {
+async function guardar(p: ProductoConteo & { movimiento?: string }) {
   const res = await fetch('/api/productos', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

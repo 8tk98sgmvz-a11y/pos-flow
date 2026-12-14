@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Button, Card, Text } from '@/components/ui';
 import { PosCartLine } from './pos-cart-line';
 import { PosCheckout } from './pos-checkout';
@@ -23,6 +24,7 @@ export function PosCart({
   ventasHoy,
   onAnular,
   onDetalle,
+  herramientas,
   ...pago
 }: {
   lugar?: string;
@@ -40,6 +42,7 @@ export function PosCart({
   ventasHoy: VentaHoy[];
   onAnular: (id: string) => void;
   onDetalle: (v: VentaHoy) => void;
+  herramientas?: ReactNode;
 } & Omit<PosCheckoutProps, 'vacio'>) {
   return (
     <Card className="w-full rounded-2xl border border-[#D0D5DD] bg-white p-4 shadow-[0_10px_28px_rgba(16,24,40,0.08)] lg:sticky lg:top-4">
@@ -52,6 +55,7 @@ export function PosCart({
           Venta rápida
         </Button>
       </div>
+      {herramientas}
 
       {rapidaOpen ? (
         <PosVentaRapida

@@ -5,6 +5,9 @@ import { EscanerPantalla } from '@/components/inventario/escaner-pantalla';
 import { VENTA_ESCANER_KEY } from '@/components/inventario/escanear-inventario-screen';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { PosCart } from '@/components/pos/pos-cart';
+import { PosConsulta } from '@/components/pos/pos-consulta';
+import { PosDevolucion } from '@/components/pos/pos-devolucion';
+import { PosEspera } from '@/components/pos/pos-espera';
 import { PosCatalog } from '@/components/pos/pos-catalog';
 import { PosFiadoModal } from '@/components/pos/pos-fiado-modal';
 import { PosLinkModal } from '@/components/pos/pos-link-modal';
@@ -12,12 +15,26 @@ import { PosModal } from '@/components/pos/pos-modal';
 import { PosProductModal } from '@/components/pos/pos-product-modal';
 import { PosShell } from '@/components/pos/pos-shell';
 import { PosWorkspace } from '@/components/pos/pos-workspace';
+import { ClaveSupervisor } from '@/components/supervisor/clave-supervisor';
 import { Button } from '@/components/ui';
 import { usePos } from '@/lib/pos/use-pos';
+import { leerClaveSupervisor, supervisorActiva } from '@/lib/supervisor';
 
 export function PosScreen() {
   const pos = usePos();
   const [escaner, setEscaner] = useState(false);
+  const [consulta, setConsulta] = useState(false);
+  const [devolucion, setDevolucion] = useState(false);
+  const [ticketDevolucion, setTicketDevolucion] = useState('');
+  const [trasClave, setTrasClave] = useState<(() => void) | null>(null);
+
+  async function conClave(accion: () => void) {
+    if ((await supervisorActiva()) && !leerClaveSupervisor()) {
+      setTrasClave(() => accion);
+      return;
+    }
+    accion();
+  }
   const vendido = useRef('');
   const search = useSearchParams();
   const router = useRouter();
@@ -107,9 +124,25 @@ export function PosScreen() {
           }}
           productos={pos.productosFiltrados}
           onAdd={pos.addToCart}
-          onRestock={pos.reponerUno}
+          onRestock={(p) => void conClave(() => void pos.reponerUno(p))}
         />
         <PosCart
+          herramientas={
+            <PosEspera
+              nota={pos.notaVenta}
+              onNota={pos.setNotaVenta}
+              espera={pos.espera}
+              puedePausar={pos.carrito.length > 0}
+              onPausar={pos.pausar}
+              onRetomar={pos.retomar}
+              onQuitar={pos.quitarEspera}
+              onPrecio={() => setConsulta(true)}
+              onDevolver={() => {
+                setTicketDevolucion('');
+                setDevolucion(true);
+              }}
+            />
+          }
           lugar={pos.ubicacion}
           carrito={pos.carrito}
           onMas={pos.masCantidad}
@@ -129,10 +162,27 @@ export function PosScreen() {
           pagador={pos.pagador}
           onPagador={pos.setPagador}
           pidePagador={
-            (pos.metodoPago === 'Yape' || pos.metodoPago === 'Plin' || pos.metodoPago === 'Tarjeta') && !pos.cobraConLink
+            pos.dividido
+              ? pos.division.partes.some((p) => p.canal !== 'EFECTIVO')
+              : (pos.metodoPago === 'Yape' || pos.metodoPago === 'Plin' || pos.metodoPago === 'Tarjeta') && !pos.cobraConLink
           }
           showReprint={pos.showReprint}
           onReprint={pos.reprint}
+          bloqueado={pos.bloqueado}
+          divisionUi={{
+            activo: pos.dividido,
+            filas: pos.filasDivision,
+            cierre: pos.cierreDivision,
+            resto: pos.division.resto,
+            efectivo: pos.division.efectivo,
+            error: pos.division.error,
+            comision: pos.comisionTarjeta,
+            onToggle: pos.alternarDividido,
+            onFila: pos.setFilaDivision,
+            onAgregar: pos.agregarFilaDivision,
+            onQuitar: pos.quitarFilaDivision,
+            onCierre: pos.setCierreDivision,
+          }}
           rapidaOpen={pos.rapidaOpen}
           onAbrirRapida={() => pos.setRapidaOpen(true)}
           onCerrarRapida={() => pos.setRapidaOpen(false)}
@@ -142,7 +192,7 @@ export function PosScreen() {
           onRapidaNota={pos.setRapidaNota}
           onAgregarRapida={pos.agregarVentaRapida}
           ventasHoy={pos.ventasHoy}
-          onAnular={(id) => void pos.anular(id)}
+          onAnular={(id) => void conClave(() => void pos.anular(id))}
           onDetalle={pos.setDetalle}
         />
       </PosWorkspace>
@@ -161,7 +211,7 @@ export function PosScreen() {
           onSku={pos.setSku}
           onImageChange={pos.handleImageChange}
           onCancel={() => pos.setIsModalOpen(false)}
-          onSave={pos.handleGuardarProducto}
+          onSave={() => void conClave(() => void pos.handleGuardarProducto())}
         />
       )}
 
@@ -195,12 +245,49 @@ export function PosScreen() {
             {pos.detalle.cliente ? <p className="text-[13px] text-muted">Cliente: {pos.detalle.cliente}</p> : null}
             <p className="text-[13px] text-muted">Estado: {pos.detalle.estado || 'PENDING'}</p>
             {String(pos.detalle.estado || '').toUpperCase() !== 'ANULADA' ? (
-              <Button variant="ghost" className="h-10 w-full" onClick={() => void pos.anular(pos.detalle!.id)}>
-                Anular venta
-              </Button>
+              <div className="space-y-2">
+                <Button
+                  variant="secondary"
+                  className="h-11 w-full"
+                  onClick={() => {
+                    setTicketDevolucion(pos.detalle!.id);
+                    setDevolucion(true);
+                    pos.setDetalle(null);
+                  }}
+                >
+                  Devolver o cambiar
+                </Button>
+                <Button variant="ghost" className="h-10 w-full" onClick={() => void conClave(() => void pos.anular(pos.detalle!.id))}>
+                  Anular venta
+                </Button>
+              </div>
             ) : null}
           </div>
         </PosModal>
+      ) : null}
+
+      {trasClave ? (
+        <ClaveSupervisor
+          onCerrar={() => setTrasClave(null)}
+          onLista={() => {
+            const accion = trasClave;
+            setTrasClave(null);
+            accion();
+          }}
+        />
+      ) : null}
+      {consulta ? <PosConsulta catalogo={pos.catalogo} onCerrar={() => setConsulta(false)} /> : null}
+      {devolucion ? (
+        <PosDevolucion
+          ventas={pos.ventasHoy}
+          catalogo={pos.catalogo}
+          ticketInicial={ticketDevolucion}
+          onCerrar={() => setDevolucion(false)}
+          onListo={(mensaje) => {
+            setDevolucion(false);
+            pos.avisar(mensaje);
+          }}
+        />
       ) : null}
 
       {escaner ? (

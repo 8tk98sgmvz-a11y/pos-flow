@@ -4,6 +4,7 @@ import { all, get, run, transaction } from '@/lib/db';
 import { normalizarPartes } from '@/lib/money';
 import { registrarAuditoria } from '@/lib/services/server/auditoria';
 import { registrarPagoEnTx } from '@/lib/services/server/pagos';
+import { exigirSupervisor } from '@/lib/services/server/supervisor';
 import { normalizarUbicacion } from '@/lib/inventario/ubicacion';
 import {
   marcarUnidadesVendidasTx,
@@ -256,6 +257,8 @@ export async function PATCH(request: Request) {
     const estado = String(body.estado || 'SETTLED').toUpperCase();
 
     if (estado === 'ANULADA') {
+      const deny = await exigirSupervisor(request, cuentaId);
+      if (deny) return deny;
       await transaction(async (tx) => {
         const actual = await tx.get<{ estado?: string; canal?: string; ubicacion?: string }>(
           `SELECT estado, canal, ubicacion FROM ventas WHERE id = ? AND "cuentaId" = ?`,

@@ -43,7 +43,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
     href: '/productos',
     icon: 'productos',
     dock: true,
-    match: ['/productos', '/serie', '/transferencias', '/escanear-inventario', '/tarjetas-regalo', '/descuentos'],
+    match: ['/productos', '/serie', '/transferencias', '/escanear-inventario', '/tarjetas-regalo', '/descuentos', '/codigos', '/kardex', '/reposicion'],
   },
   {
     id: 'clientes',
@@ -76,6 +76,9 @@ export const ADMIN_PRODUCTOS_LINKS = [
   { id: 'tarjetas', label: 'Tarjetas de regalo', href: '/tarjetas-regalo' },
   { id: 'descuentos', label: 'Descuentos', href: '/descuentos' },
   { id: 'etiquetas', label: 'Etiquetas', href: '/etiquetas' },
+  { id: 'codigos', label: 'Códigos y etiquetas', href: '/codigos' },
+  { id: 'kardex', label: 'Kardex', href: '/kardex' },
+  { id: 'reposicion', label: 'Stock mínimo', href: '/reposicion' },
 ] as const;
 
 export const ADMIN_FINANZAS_LINKS = [
