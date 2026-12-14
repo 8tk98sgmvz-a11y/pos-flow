@@ -10,6 +10,7 @@ export type VentaPendiente = {
   canal: string;
   descripcion: string;
   cliente?: string;
+  partes?: string;
 };
 
 export function leerPendientes(): VentaPendiente[] {

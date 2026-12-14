@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { listarCaja, type MovimientoCaja } from '@/lib/caja';
 import { onLive } from '@/lib/live';
-import { money, cuadrarVentas } from '@/lib/money';
+import { money, brutoTarjetaDe, cuadrarVentas } from '@/lib/money';
 import { listarPagos, resumenPasarelas, type PagoVista } from '@/lib/services/pagos';
 import { leerPendientes } from '@/lib/optimistic';
 import { listarVentas } from '@/lib/ledger';
@@ -68,10 +68,11 @@ export function useFlujo() {
     for (const v of filtradas) {
       const estadoVenta = String(v.estado || '').toUpperCase();
       if (estadoVenta === 'ANULADA' || estadoVenta === 'ESPERA_PAGO') continue;
-      if (String(v.canal || '').toUpperCase() !== 'TARJETA') continue;
-      const monto = money(Number(v.montoTotal || 0));
+      const monto = brutoTarjetaDe(v);
+      if (!monto) continue;
       tarjetaBruto = money(tarjetaBruto + monto);
-      if (!v.id || !cubiertos.has(v.id)) huerfano = money(huerfano + monto);
+      if (monto > 0 && v.id && cubiertos.has(v.id)) continue;
+      huerfano = money(huerfano + monto);
     }
     return {
       enCaja: money(totales.entradas - tarjetaBruto + base.liquidadoNeto),

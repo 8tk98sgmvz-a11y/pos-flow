@@ -221,6 +221,25 @@ const SCHEMA = [
     "cobroToken" TEXT NOT NULL DEFAULT '',
     "checkoutJson" TEXT NOT NULL DEFAULT ''
   )`,
+  `CREATE TABLE IF NOT EXISTS devoluciones (
+    id TEXT PRIMARY KEY,
+    "createdAt" TEXT NOT NULL,
+    "ventaId" TEXT NOT NULL,
+    canal TEXT NOT NULL,
+    monto DOUBLE PRECISION NOT NULL DEFAULT 0,
+    nota TEXT NOT NULL DEFAULT ''
+  )`,
+  `CREATE TABLE IF NOT EXISTS devolucion_items (
+    id TEXT PRIMARY KEY,
+    "devolucionId" TEXT NOT NULL,
+    "productoId" TEXT,
+    nombre TEXT NOT NULL DEFAULT '',
+    sku TEXT NOT NULL DEFAULT '',
+    quantity DOUBLE PRECISION NOT NULL DEFAULT 0,
+    precio DOUBLE PRECISION NOT NULL DEFAULT 0,
+    costo DOUBLE PRECISION NOT NULL DEFAULT 0,
+    destino TEXT NOT NULL DEFAULT 'stock'
+  )`,
   `CREATE TABLE IF NOT EXISTS pagos_eventos (
     id TEXT PRIMARY KEY,
     "cuentaId" TEXT NOT NULL DEFAULT '',
@@ -255,6 +274,8 @@ const TENANT_TABLES = [
   'pasarelas',
   'pagos',
   'pagos_eventos',
+  'devoluciones',
+  'devolucion_items',
 ] as const;
 
 let pool: Pool | null = null;
@@ -314,6 +335,7 @@ export async function ensureSchema() {
         await client.query(
           `ALTER TABLE ventas ADD COLUMN IF NOT EXISTS ubicacion TEXT NOT NULL DEFAULT 'Tienda'`
         );
+        await client.query(`ALTER TABLE ventas ADD COLUMN IF NOT EXISTS partes TEXT NOT NULL DEFAULT ''`);
         await client.query(
           `CREATE INDEX IF NOT EXISTS mov_inv_cuenta_created ON movimientos_inventario ("cuentaId", "createdAt")`
         );

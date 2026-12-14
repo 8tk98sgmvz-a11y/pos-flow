@@ -27,7 +27,9 @@ import {
   totalCarrito,
   verEnUbicacion,
 } from './carrito';
-import { useUbicacion } from '@/lib/shell/ubicacion';
+import { guardarUbicacion, useUbicacion } from '@/lib/shell/ubicacion';
+import { guardarEspera, leerEspera, type VentaEspera } from './espera';
+import { calcularDivision, textoPartes, type FilaDivision } from './partes';
 import { efectivoCorto, recibidoDe, vueltoDe } from './efectivo';
 import { filtrarProductos } from './filtrar';
 import { cargarProductos, guardarProducto } from './productos';
@@ -65,6 +67,11 @@ export function usePos() {
   const [productos, setProductos] = useState<ProductoPos[]>([]);
   const ubicacion = useUbicacion();
   const [carrito, setCarrito] = useState<ItemCarrito[]>([]);
+  const [notaVenta, setNotaVenta] = useState('');
+  const [espera, setEspera] = useState<VentaEspera[]>([]);
+  const [dividido, setDividido] = useState(false);
+  const [filasDivision, setFilasDivision] = useState<FilaDivision[]>([{ metodo: 'Efectivo', monto: '' }]);
+  const [cierreDivision, setCierreDivision] = useState('Yape');
   const lastTicket = useRef<TicketSnap | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const busy = useRef(false);
@@ -102,6 +109,10 @@ export function usePos() {
       document.removeEventListener('visibilitychange', vis);
       stop();
     };
+  }, []);
+
+  useEffect(() => {
+    setEspera(leerEspera());
   }, []);
 
   useEffect(() => {
@@ -163,14 +174,34 @@ export function usePos() {
   }, [link, carrito]);
 
   const total = totalCarrito(carrito);
+  const division = useMemo(
+    () =>
+      calcularDivision({
+        activo: dividido,
+        filas: filasDivision,
+        cierre: cierreDivision,
+        total,
+        tarjetaConLink:
+          !!pasarela &&
+          pasarela.proveedor !== 'manual' &&
+          (pasarela.modo === 'sandbox' || pasarela.modo === 'produccion'),
+      }),
+    [dividido, filasDivision, cierreDivision, total, pasarela]
+  );
   const desglose = useMemo(() => {
     if (metodoPago !== 'Tarjeta' || !pasarela) return null;
     return { nombre: pasarela.nombre, modo: pasarela.modo, ...calcularLiquidacion(total, pasarela.comisionPct) };
   }, [metodoPago, pasarela, total]);
   const costoTotal = costoCarrito(carrito);
-  const rec = recibidoDe(metodoPago, recibido, total);
-  const vuelto = vueltoDe(rec, total);
-  const corto = efectivoCorto(metodoPago, total, rec);
+  const rec = dividido
+    ? division.efectivo > 0
+      ? recibidoDe('Efectivo', recibido, division.efectivo)
+      : 0
+    : recibidoDe(metodoPago, recibido, total);
+  const vuelto = dividido ? (division.efectivo > 0 ? rec - division.efectivo : 0) : vueltoDe(rec, total);
+  const corto = dividido
+    ? division.efectivo > 0 && efectivoCorto('Efectivo', division.efectivo, rec)
+    : efectivoCorto(metodoPago, total, rec);
   const productosVisibles = useMemo(
     () => productos.map((p) => verEnUbicacion(p, ubicacion)),
     [productos, ubicacion]

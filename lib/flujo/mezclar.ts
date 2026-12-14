@@ -11,6 +11,7 @@ export function mezclarPendientes(ventas: VentaFlujo[], pendientes: PendienteFlu
       canal: p.canal,
       descripcion: p.descripcion,
       cliente: p.cliente,
+      partes: p.partes,
     }));
   return [...extra, ...ventas].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
 }

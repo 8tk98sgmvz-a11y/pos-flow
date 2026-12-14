@@ -1,6 +1,6 @@
 import { listarVentas } from '@/lib/ledger';
 import { listarGastos, listarIngresos } from '@/lib/caja';
-import { diaNegocio, esCajon, money } from '@/lib/money';
+import { diaNegocio, efectivoDeVenta, esCajon, money } from '@/lib/money';
 import { apiSend } from '@/lib/live';
 
 export type Arqueo = {
@@ -22,8 +22,7 @@ export async function efectivoEnCajon(): Promise<number> {
 
   const ventasEfectivo = (Array.isArray(ventasRaw) ? ventasRaw : [])
     .filter((v) => diaNegocio(v.createdAt) === day)
-    .filter((v) => esCajon(v.canal))
-    .reduce((acc, v) => acc + Number(v.montoTotal || 0), 0);
+    .reduce((acc, v) => acc + efectivoDeVenta(v), 0);
 
   const gastosCajon = (Array.isArray(gastosRaw) ? gastosRaw : [])
     .filter((g) => diaNegocio(g.createdAt) === day)

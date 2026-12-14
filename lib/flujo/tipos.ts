@@ -6,6 +6,7 @@ export type VentaFlujo = {
   descripcion?: string;
   estado?: string;
   cliente?: string;
+  partes?: string;
 };
 
 export type FiltroFlujo = 'hoy' | 'ayer' | 'mes' | 'todo' | 'rango';
@@ -17,4 +18,5 @@ export type PendienteFlujo = {
   canal: string;
   descripcion: string;
   cliente?: string;
+  partes?: string;
 };

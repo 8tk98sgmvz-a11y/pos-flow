@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cuentaActual, exigirCuentaId } from '@/lib/cuenta';
 import { all, get, run, transaction } from '@/lib/db';
+import { normalizarPartes } from '@/lib/money';
 import { registrarAuditoria } from '@/lib/services/server/auditoria';
 import { registrarPagoEnTx } from '@/lib/services/server/pagos';
 import { normalizarUbicacion } from '@/lib/inventario/ubicacion';
@@ -13,10 +14,28 @@ export const dynamic = 'force-dynamic';
 
 const round = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const cuentaId = await exigirCuentaId();
     if (cuentaId instanceof NextResponse) return cuentaId;
+    const id = new URL(request.url).searchParams.get('id');
+    if (id) {
+      const venta = await get('SELECT * FROM ventas WHERE id = ? AND "cuentaId" = ?', [id, cuentaId]);
+      if (!venta) return NextResponse.json({ error: 'Venta no encontrada' }, { status: 404 });
+      const items = await all(
+        `SELECT "productoId", nombre, sku, quantity, precio, costo FROM venta_items WHERE "ventaId" = ? AND "cuentaId" = ?`,
+        [id, cuentaId]
+      );
+      const devueltos = await all(
+        `SELECT di."productoId" AS "productoId", COALESCE(SUM(di.quantity), 0) AS qty
+         FROM devolucion_items di
+         JOIN devoluciones d ON d.id = di."devolucionId" AND d."cuentaId" = di."cuentaId"
+         WHERE d."ventaId" = ? AND d."cuentaId" = ?
+         GROUP BY di."productoId"`,
+        [id, cuentaId]
+      );
+      return NextResponse.json({ venta, items, devueltos });
+    }
     const rows = await all('SELECT * FROM ventas WHERE "cuentaId" = ? ORDER BY "createdAt" ASC', [
       cuentaId,
     ]);
@@ -40,7 +59,7 @@ export async function POST(request: Request) {
 
     const body = await request.json().catch(() => ({}));
     const { montoTotal, costoTotal, canal, descripcion, items } = body;
-    const canalNorm = String(canal || 'EFECTIVO').toUpperCase();
+    let canalNorm = String(canal || 'EFECTIVO').toUpperCase();
     const esFiado = canalNorm === 'FIADO';
     const fiado = body.fiado && typeof body.fiado === 'object' ? body.fiado : null;
     const tarjetaCodigo = String(body.tarjetaCodigo || body.giftCardCode || '').trim();
@@ -59,6 +78,19 @@ export async function POST(request: Request) {
         .trim() || null;
     const monto = round(Number(montoTotal || 0));
     const costo = round(Number(costoTotal || 0));
+    let partes: { canal: string; monto: number }[] | null = null;
+    try {
+      partes = esFiado ? null : normalizarPartes(body.partes, monto);
+    } catch (e) {
+      return NextResponse.json({ error: e instanceof Error ? e.message : 'Pago dividido inválido' }, { status: 400 });
+    }
+    if (partes && partes.length > 1) canalNorm = 'MIXTO';
+    const partesJson = partes ? JSON.stringify(partes) : '';
+    const montoTarjeta = partes
+      ? round(partes.filter((p) => p.canal === 'TARJETA').reduce((acc, p) => acc + p.monto, 0))
+      : canalNorm === 'TARJETA'
+        ? monto
+        : 0;
 
     if (esFiado && !String(fiado?.cliente || body.cliente || '').trim()) {
       return NextResponse.json({ error: 'Fiado requiere cliente' }, { status: 400 });
@@ -87,8 +119,8 @@ export async function POST(request: Request) {
 
       await tx.run(
         `INSERT INTO ventas
-         (id, "createdAt", "montoTotal", "costoTotal", canal, descripcion, estado, "idempotencyKey", "cuentaId", cliente, ubicacion)
-         VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, ?, ?)
+         (id, "createdAt", "montoTotal", "costoTotal", canal, descripcion, estado, "idempotencyKey", "cuentaId", cliente, ubicacion, partes)
+         VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET
            "createdAt" = EXCLUDED."createdAt",
            "montoTotal" = EXCLUDED."montoTotal",
@@ -98,9 +130,10 @@ export async function POST(request: Request) {
            estado = EXCLUDED.estado,
            "idempotencyKey" = EXCLUDED."idempotencyKey",
            cliente = EXCLUDED.cliente,
-           ubicacion = EXCLUDED.ubicacion
+           ubicacion = EXCLUDED.ubicacion,
+           partes = EXCLUDED.partes
          WHERE ventas."cuentaId" = EXCLUDED."cuentaId"`,
-        [id, createdAt, monto, costo, canalNorm, String(descripcion || ''), `pos-${id}`, cuentaId, cliente, ubicacion]
+        [id, createdAt, monto, costo, canalNorm, String(descripcion || ''), `pos-${id}`, cuentaId, cliente, ubicacion, partesJson]
       );
 
       if (Array.isArray(items)) {
@@ -188,8 +221,8 @@ export async function POST(request: Request) {
       }
 
       const pago =
-        !esFiado && canalNorm === 'TARJETA'
-          ? await registrarPagoEnTx(tx, { cuentaId, ventaId: id, montoBruto: monto, createdAt })
+        !esFiado && montoTarjeta > 0
+          ? await registrarPagoEnTx(tx, { cuentaId, ventaId: id, montoBruto: montoTarjeta, createdAt })
           : null;
 
       await registrarAuditoria(tx, {

@@ -16,6 +16,8 @@ export type CobrarInput = {
   tarjetaCodigo?: string;
   /** Depósito del que sale el stock. */
   ubicacion?: string;
+  /** Cobro dividido. Cada parte entra a su bolsillo. */
+  partes?: { canal: string; monto: number }[];
 };
 
 export async function registrarVenta(input: CobrarInput) {
@@ -35,6 +37,7 @@ export async function registrarVenta(input: CobrarInput) {
       fiado: input.fiado || undefined,
       tarjetaCodigo: input.tarjetaCodigo || undefined,
       ubicacion: input.ubicacion || 'Tienda',
+      partes: input.partes,
       items: input.items.map((i) => ({
         productoId: i.id,
         nombre: i.nombre,

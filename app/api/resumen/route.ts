@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { exigirCuentaId } from '@/lib/cuenta';
-import { get } from '@/lib/db';
+import { all, get } from '@/lib/db';
 import { isolateAsync } from '@/lib/isolate';
-import { diaNegocio, money } from '@/lib/money';
+import { diaNegocio, leerPartes, money } from '@/lib/money';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,7 +51,7 @@ export async function GET() {
           FROM ventas WHERE "cuentaId" = ? AND ${LIMA} = ?) AS digital,
          (SELECT COALESCE(SUM("montoNeto") FILTER (WHERE estado = 'settled'), 0)
           FROM pagos WHERE "cuentaId" = ? AND ${LIMA} = ?) AS liquidado,
-         (SELECT COUNT(*) FILTER (WHERE upper(COALESCE(canal, '')) <> 'FIADO' AND upper(COALESCE(estado, '')) NOT IN ('ANULADA', 'ESPERA_PAGO'))
+         (SELECT COUNT(*) FILTER (WHERE upper(COALESCE(canal, '')) <> 'FIADO' AND upper(COALESCE(estado, '')) NOT IN ('ANULADA', 'ESPERA_PAGO', 'DEVOLUCION', 'CAMBIO'))
           FROM ventas WHERE "cuentaId" = ? AND ${LIMA} = ?) AS cobradas,
          (SELECT COALESCE(SUM("montoTotal") FILTER (WHERE upper(COALESCE(canal, '')) <> 'FIADO' AND upper(COALESCE(estado, '')) NOT IN ('ANULADA', 'ESPERA_PAGO')), 0)
           FROM ventas WHERE "cuentaId" = ? AND ${LIMA} = ?) AS ventas_monto,
@@ -92,11 +92,27 @@ export async function GET() {
     )
   );
 
-  const efectivo = Number(row?.efectivo || 0);
+  const mixtos = await all<{ montoTotal?: number | string; partes?: string }>(
+    `SELECT "montoTotal", partes FROM ventas
+     WHERE "cuentaId" = ? AND upper(COALESCE(canal, '')) = 'MIXTO'
+       AND upper(COALESCE(estado, '')) NOT IN ('ANULADA', 'ESPERA_PAGO', 'CAMBIO')
+       AND ${LIMA} = ?`,
+    [cuenta, day]
+  );
+  let efectivo = Number(row?.efectivo || 0);
+  let digitalAjuste = Number(row?.digital || 0);
+  for (const mixto of mixtos) {
+    const total = Number(mixto.montoTotal || 0);
+    efectivo -= total;
+    for (const parte of leerPartes(mixto.partes, 'MIXTO', total)) {
+      if (parte.canal === 'EFECTIVO') efectivo += parte.monto;
+      else if (parte.canal === 'YAPE' || parte.canal === 'PLIN') digitalAjuste += parte.monto;
+    }
+  }
   const ingresos = Number(row?.ingresos || 0);
   const gastosEfectivo = Number(row?.gastos_efectivo || 0);
   const cajon = money(efectivo + ingresos - gastosEfectivo);
-  const digitalHoy = money(Number(row?.digital || 0) + Number(row?.liquidado || 0));
+  const digitalHoy = money(digitalAjuste + Number(row?.liquidado || 0));
   const ventasMonto = money(Number(row?.ventas_monto || 0));
   const ingresosAll = money(Number(row?.ingresos_all || 0));
   const gastosAll = money(Number(row?.gastos_all || 0));
