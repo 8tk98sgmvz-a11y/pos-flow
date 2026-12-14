@@ -186,6 +186,31 @@ export function usePos() {
     requestAnimationFrame(() => searchRef.current?.focus());
   };
 
+  const sumarEscaneo = (prod: ProductoPos, delta: number) => {
+    if (!delta) return;
+    setCarrito((prev) => {
+      const found = prev.find((i) => i.id === prod.id);
+      const tope = Number(prod.stock || 0);
+      if (!found) {
+        if (delta <= 0) return prev;
+        if (tope + 1e-9 < delta) {
+          setToast('Sin stock');
+          return prev;
+        }
+        return [...prev, { ...prod, quantity: delta }];
+      }
+      const nextQty = found.quantity + delta;
+      if (nextQty <= 0.0001) return prev.filter((i) => i.id !== prod.id);
+      if (tope + 1e-9 < nextQty) {
+        setToast('No hay más stock');
+        return prev;
+      }
+      const total = found.precio * found.quantity + prod.precio * delta;
+      const precio = nextQty > 0 ? total / nextQty : found.precio;
+      return prev.map((i) => (i.id === prod.id ? { ...i, quantity: nextQty, precio } : i));
+    });
+  };
+
   const venderId = useCallback(
     (id: string) => {
       const prod = productos.find((p) => p.id === id);
@@ -485,6 +510,7 @@ export function usePos() {
     ubicacion,
     productosFiltrados,
     addToCart,
+    sumarEscaneo,
     venderId,
     masCantidad,
     menosCantidad,

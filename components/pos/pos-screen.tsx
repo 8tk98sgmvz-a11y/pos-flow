@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { EscanerPantalla } from '@/components/inventario/escaner-pantalla';
+import { VENTA_ESCANER_KEY } from '@/components/inventario/escanear-inventario-screen';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { PosCart } from '@/components/pos/pos-cart';
 import { PosCatalog } from '@/components/pos/pos-catalog';
@@ -36,6 +37,46 @@ export function PosScreen() {
     vendido.current = id;
     router.replace(pathname, { scroll: false });
   }, [search, pathname, router, pos.venderId]);
+
+  useEffect(() => {
+    const raw = sessionStorage.getItem(VENTA_ESCANER_KEY);
+    if (!raw) return;
+    sessionStorage.removeItem(VENTA_ESCANER_KEY);
+    try {
+      const filas = JSON.parse(raw) as {
+        id: string;
+        nombre: string;
+        precio: number;
+        costo: number;
+        stock: number;
+        stockAlmacen: number;
+        sku: string;
+        barcode?: string;
+        imagen: string;
+        cantidad: number;
+      }[];
+      for (const fila of filas) {
+        const enAlmacen = pos.ubicacion === 'Almacén';
+        pos.sumarEscaneo(
+          {
+            id: fila.id,
+            nombre: fila.nombre,
+            precio: fila.precio,
+            costo: fila.costo,
+            stock: enAlmacen ? fila.stockAlmacen : fila.stock,
+            stockTienda: fila.stock,
+            stockAlmacen: fila.stockAlmacen,
+            sku: fila.sku,
+            barcode: fila.barcode,
+            imagen: fila.imagen,
+          },
+          fila.cantidad
+        );
+      }
+    } catch {
+      /* la sesión de escaneo no era válida */
+    }
+  }, [pos]);
 
   return (
     <PosShell
@@ -164,22 +205,25 @@ export function PosScreen() {
 
       {escaner ? (
         <EscanerPantalla
+          modoInicial="venta"
           onCerrar={() => setEscaner(false)}
-          onEnviarVenta={(producto) => {
+          onAgregarVenta={({ producto, delta, precio }) => {
             const enAlmacen = pos.ubicacion === 'Almacén';
-            pos.addToCart({
-              id: producto.id,
-              nombre: producto.nombre,
-              precio: producto.precio,
-              costo: producto.costo,
-              stock: enAlmacen ? producto.stockAlmacen : producto.stock,
-              stockTienda: producto.stock,
-              stockAlmacen: producto.stockAlmacen,
-              sku: producto.sku,
-              barcode: producto.barcode,
-              imagen: producto.imagen,
-            });
-            setEscaner(false);
+            pos.sumarEscaneo(
+              {
+                id: producto.id,
+                nombre: producto.nombre,
+                precio,
+                costo: producto.costo,
+                stock: enAlmacen ? producto.stockAlmacen : producto.stock,
+                stockTienda: producto.stock,
+                stockAlmacen: producto.stockAlmacen,
+                sku: producto.sku,
+                barcode: producto.barcode,
+                imagen: producto.imagen,
+              },
+              delta
+            );
           }}
         />
       ) : null}

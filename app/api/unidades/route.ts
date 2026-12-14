@@ -55,9 +55,10 @@ export async function POST(request: Request) {
     }
     const id = body.id || `u-${Date.now()}`;
     const createdAt = body.createdAt || new Date().toISOString();
+    const ubicacion = String(body.ubicacion || '').toLowerCase().includes('almac') ? 'Almacén' : 'Tienda';
     await run(
-      `INSERT INTO unidades (id, sku, codigo, estado, "createdAt", "vendidaAt", "cuentaId") VALUES (?, ?, ?, 'EN_TIENDA', ?, NULL, ?)`,
-      [id, sku, codigo, createdAt, cuentaId]
+      `INSERT INTO unidades (id, sku, codigo, estado, "createdAt", "vendidaAt", ubicacion, "cuentaId") VALUES (?, ?, ?, 'EN_TIENDA', ?, NULL, ?, ?)`,
+      [id, sku, codigo, createdAt, ubicacion, cuentaId]
     );
     const row = await get('SELECT * FROM unidades WHERE id = ? AND "cuentaId" = ?', [id, cuentaId]);
     return NextResponse.json(row);

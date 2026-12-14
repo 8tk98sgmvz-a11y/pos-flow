@@ -133,6 +133,11 @@ export async function crearConCodigo(
   return producto;
 }
 
+export async function vincularCodigo(p: ProductoConteo, codigo: string) {
+  const next = { ...p, barcode: codigo.trim(), sku: p.sku.trim() || codigo.trim() };
+  return persistirProducto(next);
+}
+
 export async function asociarCodigo(p: ProductoConteo, codigo: string, ubicacion: UbicacionActiva) {
   const conCodigo = { ...p, barcode: codigo.trim(), sku: p.sku.trim() || codigo.trim() };
   return sumarStock(conCodigo, ubicacion);
