@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { EscanerPantalla } from '@/components/inventario/escaner-pantalla';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { PosCart } from '@/components/pos/pos-cart';
@@ -17,6 +17,7 @@ import { usePos } from '@/lib/pos/use-pos';
 export function PosScreen() {
   const pos = usePos();
   const [escaner, setEscaner] = useState(false);
+  const vendido = useRef('');
   const search = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -28,15 +29,23 @@ export function PosScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- abrir una sola vez al llegar con ?rapida=1
   }, [search]);
 
+  useEffect(() => {
+    const id = search.get('vender');
+    if (!id || vendido.current === id) return;
+    if (!pos.venderId(id)) return;
+    vendido.current = id;
+    router.replace(pathname, { scroll: false });
+  }, [search, pathname, router, pos.venderId]);
+
   return (
     <PosShell
       toast={pos.toast}
       action={
         <div className="flex items-center gap-2">
-          <Button variant="secondary" className="h-9 px-3 text-xs" onClick={() => setEscaner(true)}>
+          <Button variant="secondary" className="h-9 shrink-0 whitespace-nowrap px-3 text-xs" onClick={() => setEscaner(true)}>
             Escanear
           </Button>
-          <Button variant="secondary" className="h-9 px-3 text-xs" onClick={() => pos.setIsModalOpen(true)}>
+          <Button variant="secondary" className="h-9 shrink-0 whitespace-nowrap px-3 text-xs" onClick={() => pos.setIsModalOpen(true)}>
             + Producto
           </Button>
         </div>
@@ -153,7 +162,27 @@ export function PosScreen() {
         </PosModal>
       ) : null}
 
-      {escaner ? <EscanerPantalla onCerrar={() => setEscaner(false)} /> : null}
+      {escaner ? (
+        <EscanerPantalla
+          onCerrar={() => setEscaner(false)}
+          onEnviarVenta={(producto) => {
+            const enAlmacen = pos.ubicacion === 'Almacén';
+            pos.addToCart({
+              id: producto.id,
+              nombre: producto.nombre,
+              precio: producto.precio,
+              costo: producto.costo,
+              stock: enAlmacen ? producto.stockAlmacen : producto.stock,
+              stockTienda: producto.stock,
+              stockAlmacen: producto.stockAlmacen,
+              sku: producto.sku,
+              barcode: producto.barcode,
+              imagen: producto.imagen,
+            });
+            setEscaner(false);
+          }}
+        />
+      ) : null}
     </PosShell>
   );
 }

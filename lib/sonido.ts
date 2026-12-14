@@ -138,6 +138,28 @@ export function sonarLimpiarFiltro() {
   });
 }
 
+/** Crea o reanuda el audio dentro de un toque, para que Safari deje sonar el beep. */
+export function prepararSonido() {
+  if (typeof window === 'undefined') return;
+  try {
+    audio();
+  } catch {
+    /* el navegador puede bloquear el audio */
+  }
+}
+
+/** Beep corto de escáner. Una sola nota, sin cola. */
+export function sonarEscaneo() {
+  if (typeof window === 'undefined') return;
+  try {
+    const ac = audio();
+    const t = ac.currentTime;
+    nota(ac, 1760, t, 0.07, 0.16);
+  } catch {
+    /* el navegador puede bloquear el audio */
+  }
+}
+
 /** Tres notas de un acorde mayor, cortas. Suena a campana, no a alarma. */
 export function sonarCobro() {
   if (typeof window === 'undefined') return;

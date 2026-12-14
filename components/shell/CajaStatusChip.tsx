@@ -25,16 +25,12 @@ export function CajaStatusChip({ compact = false }: { compact?: boolean }) {
     <Link
       href="/flujo-de-caja"
       prefetch
-      className={`inline-flex h-9 items-center gap-2 rounded-xl border border-[#E3E3E3] bg-white px-2.5 text-[12px] font-medium text-[#1A1A1A] hover:bg-[#F1F2F4] ${
-        compact ? 'max-w-[9.5rem]' : ''
-      }`}
+      className="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-[#E3E3E3] bg-white px-2.5 text-[12px] font-medium text-[#1A1A1A] hover:bg-[#F1F2F4]"
       title="Sesión de caja"
     >
       <span className={abierta ? 'text-[#008060]' : 'text-[#616161]'}>●</span>
-      <span className="truncate">{abierta ? 'Caja abierta' : 'Caja'}</span>
-      {!compact ? (
-        <span className="tabular-nums text-[#616161]">S/ {Number(saldo || 0).toFixed(2)}</span>
-      ) : null}
+      {compact ? null : <span className="truncate">{abierta ? 'Caja abierta' : 'Caja'}</span>}
+      <span className="tabular-nums text-[#616161]">S/ {Number(saldo || 0).toFixed(2)}</span>
     </Link>
   );
 }

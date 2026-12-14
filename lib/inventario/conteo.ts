@@ -44,15 +44,19 @@ export async function cargarCatalogo(): Promise<ProductoConteo[]> {
   }));
 }
 
-export async function buscarEnCatalogo(codigo: string, catalogo: ProductoConteo[]): Promise<Hallazgo> {
+export function buscarLocal(codigo: string, catalogo: ProductoConteo[]): Hallazgo | null {
   const c = clave(codigo);
   if (!c) return { ok: false, codigo: codigo.trim() };
-
   const porBarcode = catalogo.find((p) => clave(p.barcode) === c);
   if (porBarcode) return { ok: true, producto: porBarcode, via: 'barcode' };
-
   const porSku = catalogo.find((p) => clave(p.sku) === c);
   if (porSku) return { ok: true, producto: porSku, via: 'sku' };
+  return null;
+}
+
+export async function buscarEnCatalogo(codigo: string, catalogo: ProductoConteo[]): Promise<Hallazgo> {
+  const local = buscarLocal(codigo, catalogo);
+  if (local) return local;
 
   const unidad = await buscarPorCodigo(codigo);
   if (unidad) {
@@ -69,6 +73,11 @@ export async function buscarEnCatalogo(codigo: string, catalogo: ProductoConteo[
   }
   if (unidad?.estado === 'VENDIDA') return { ok: false, codigo: codigo.trim(), vendida: true };
   return { ok: false, codigo: codigo.trim() };
+}
+
+export async function persistirProducto(p: ProductoConteo) {
+  await guardar(p);
+  return p;
 }
 
 async function guardar(p: ProductoConteo) {

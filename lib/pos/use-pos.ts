@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import { onLive, pingLive } from '@/lib/live';
 import { anotarPendiente, quitarPendiente } from '@/lib/optimistic';
 import { isolateAsync } from '@/lib/isolate';
@@ -185,6 +185,18 @@ export function usePos() {
     });
     requestAnimationFrame(() => searchRef.current?.focus());
   };
+
+  const venderId = useCallback(
+    (id: string) => {
+      const prod = productos.find((p) => p.id === id);
+      if (!prod) return false;
+      addToCart(verEnUbicacion(prod, ubicacion));
+      return true;
+    },
+    // addToCart solo escribe estado y se recrea en cada render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [productos, ubicacion]
+  );
 
   const masCantidad = (id: string) => {
     const prod = productosVisibles.find((p) => p.id === id);
@@ -473,6 +485,7 @@ export function usePos() {
     ubicacion,
     productosFiltrados,
     addToCart,
+    venderId,
     masCantidad,
     menosCantidad,
     reponerUno,

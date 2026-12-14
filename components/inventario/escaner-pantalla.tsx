@@ -2,17 +2,18 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
-  ajustarStock,
   asociarCodigo,
-  buscarEnCatalogo,
+  buscarLocal,
   cargarCatalogo,
   crearConCodigo,
+  persistirProducto,
   stockEn,
-  sumarStock,
   type ProductoConteo,
 } from '@/lib/inventario/conteo';
-import { leerVideo, linterna, puedeLinterna } from '@/lib/inventario/lector';
+import { buscarPorCodigo } from '@/lib/imei';
+import { enfocarContinuo, leerVideo, linterna, puedeLinterna } from '@/lib/inventario/lector';
 import type { UbicacionActiva } from '@/lib/inventario/ubicacion';
+import { prepararSonido, sonarEscaneo } from '@/lib/sonido';
 import { guardarUbicacion, useUbicacion } from '@/lib/shell/ubicacion';
 
 type Ultimo = {
@@ -21,9 +22,15 @@ type Ultimo = {
   cantidad: number;
 };
 
-const COOLDOWN_MS = 1500;
+const COOLDOWN_MS = 1200;
 
-export function EscanerPantalla({ onCerrar }: { onCerrar: () => void }) {
+export function EscanerPantalla({
+  onCerrar,
+  onEnviarVenta,
+}: {
+  onCerrar: () => void;
+  onEnviarVenta?: (producto: ProductoConteo) => void;
+}) {
   const ubicacion = useUbicacion();
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -33,15 +40,19 @@ export function EscanerPantalla({ onCerrar }: { onCerrar: () => void }) {
   const encolarRef = useRef<(codigo: string) => void>(() => {});
   const vistosRef = useRef<Map<string, number>>(new Map());
   const seriesRef = useRef<Set<string>>(new Set());
-  const colaRef = useRef(Promise.resolve());
   const formularioRef = useRef(false);
+  const busquedaRef = useRef(0);
   const [catalogo, setCatalogo] = useState<ProductoConteo[]>([]);
 
   const [camara, setCamara] = useState<'pidiendo' | 'live' | 'denegada'>('pidiendo');
   const [intento, setIntento] = useState(0);
   const [torchOk, setTorchOk] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
-  const [golpe, setGolpe] = useState(false);
+  const [golpe, setGolpe] = useState('');
+  const [editando, setEditando] = useState(false);
+  const [editNombre, setEditNombre] = useState('');
+  const [editPrecio, setEditPrecio] = useState('');
+  const [editStock, setEditStock] = useState('');
   const [items, setItems] = useState(0);
   const [ultimo, setUltimo] = useState<Ultimo | null>(null);
   const [desconocido, setDesconocido] = useState<string | null>(null);
@@ -73,7 +84,11 @@ export function EscanerPantalla({ onCerrar }: { onCerrar: () => void }) {
       setCamara('pidiendo');
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' } },
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
           audio: false,
         });
         if (cancelado) {
@@ -88,6 +103,7 @@ export function EscanerPantalla({ onCerrar }: { onCerrar: () => void }) {
           await video.play();
         }
         const pista = stream.getVideoTracks()[0];
+        await enfocarContinuo(pista);
         setTorchOk(puedeLinterna(pista));
         setCamara('live');
         if (video) {
@@ -131,110 +147,158 @@ export function EscanerPantalla({ onCerrar }: { onCerrar: () => void }) {
     setCatalogo(rows);
   }
 
-  function confirmar(codigo: string) {
-    const ahora = Date.now();
-    const previo = vistosRef.current.get(codigo.toLowerCase()) || 0;
-    if (ahora - previo < COOLDOWN_MS) return false;
-    vistosRef.current.set(codigo.toLowerCase(), ahora);
-    setGolpe(true);
-    window.setTimeout(() => setGolpe(false), 280);
+  function pulso(codigo: string) {
+    prepararSonido();
+    sonarEscaneo();
+    setGolpe(codigo);
+    window.setTimeout(() => setGolpe((actual) => (actual === codigo ? '' : actual)), 700);
     try {
       navigator.vibrate?.(80);
     } catch {
       /* sin vibración */
     }
-    return true;
+  }
+
+  function mostrarProducto(producto: ProductoConteo, codigo: string, cantidad: number) {
+    setDesconocido(null);
+    setFormulario(null);
+    setEditando(false);
+    setUltimo((prev) => ({
+      producto,
+      codigo,
+      cantidad: prev?.producto.id === producto.id ? prev.cantidad + cantidad : cantidad,
+    }));
+    if (cantidad > 0) setItems((n) => n + cantidad);
+  }
+
+  async function sumar(producto: ProductoConteo, delta: number) {
+    const lugar = ubicacionRef.current;
+    const base = stockEn(producto, lugar);
+    const qty = Math.max(0, base + delta);
+    const next =
+      lugar === 'Almacén' ? { ...producto, stockAlmacen: qty } : { ...producto, stock: qty };
+    recordar(next);
+    return persistirProducto(next);
   }
 
   function encolar(raw: string) {
     const codigo = raw.trim();
     if (!codigo || formularioRef.current) return;
-    colaRef.current = colaRef.current
-      .then(() => aplicar(codigo))
-      .catch(() => setAviso('No se pudo consultar el inventario'));
+    const ahora = Date.now();
+    const previo = vistosRef.current.get(codigo.toLowerCase()) || 0;
+    if (ahora - previo < COOLDOWN_MS) return;
+    vistosRef.current.set(codigo.toLowerCase(), ahora);
+    pulso(codigo);
+    void aplicar(codigo);
   }
 
   encolarRef.current = encolar;
 
   async function aplicar(codigo: string) {
-    if (!confirmar(codigo)) return;
-    setBusy(true);
+    const token = ++busquedaRef.current;
     setAviso('');
-    try {
-      const hallazgo = await buscarEnCatalogo(codigo, catalogoRef.current);
-      if (!hallazgo.ok) {
-        setDesconocido(hallazgo.vendida ? null : codigo);
-        setFormulario(null);
-        setAviso(hallazgo.vendida ? 'Esa serie ya se vendió.' : '');
-        return;
-      }
+    const local = buscarLocal(codigo, catalogoRef.current);
+    if (local?.ok) {
+      const lugar = ubicacionRef.current;
+      const next =
+        lugar === 'Almacén'
+          ? { ...local.producto, stockAlmacen: stockEn(local.producto, lugar) + 1 }
+          : { ...local.producto, stock: stockEn(local.producto, lugar) + 1 };
+      recordar(next);
+      mostrarProducto(next, codigo, 1);
+      void persistirProducto(next).catch(() => setAviso('No se pudo guardar el stock'));
+      return;
+    }
 
-      setDesconocido(null);
-      setFormulario(null);
-      let producto = hallazgo.producto;
-      if (hallazgo.vendida) {
-        setUltimo((prev) => ({
-          producto,
-          codigo,
-          cantidad: prev?.producto.id === producto.id ? prev.cantidad : 0,
-        }));
-        setAviso('Esa serie ya se vendió.');
-        return;
+    const espera = window.setTimeout(() => {
+      if (token === busquedaRef.current) {
+        setDesconocido(codigo);
+        setFormulario(null);
+        setUltimo(null);
       }
-      if (hallazgo.via === 'serial') {
-        const serie = (hallazgo.serie || codigo).toLowerCase();
+    }, 280);
+
+    try {
+      const unidad = await buscarPorCodigo(codigo);
+      window.clearTimeout(espera);
+      if (token !== busquedaRef.current) return;
+      const producto = unidad
+        ? catalogoRef.current.find(
+            (p) => p.sku.trim().toLowerCase() === String(unidad.sku || '').trim().toLowerCase()
+          )
+        : undefined;
+      if (producto && unidad) {
+        if (unidad.estado === 'VENDIDA') {
+          mostrarProducto(producto, codigo, 0);
+          setAviso('Esa serie ya se vendió.');
+          return;
+        }
+        const serie = (unidad.codigo || codigo).toLowerCase();
         if (seriesRef.current.has(serie)) {
-          setUltimo((prev) => ({
-            producto,
-            codigo,
-            cantidad: prev?.producto.id === producto.id ? prev.cantidad : 1,
-          }));
+          mostrarProducto(producto, codigo, 0);
           setAviso('Esa serie ya está en esta sesión.');
           return;
         }
         seriesRef.current.add(serie);
-      } else {
-        producto = await sumarStock(producto, ubicacionRef.current);
-        recordar(producto);
+        mostrarProducto(producto, codigo, 1);
+        setAviso('Serie en inventario. +1 suma otra unidad.');
+        return;
       }
-
-      setUltimo((prev) => ({
-        producto,
-        codigo,
-        cantidad: prev?.producto.id === producto.id ? prev.cantidad + 1 : 1,
-      }));
-      setItems((n) => n + 1);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function masUno() {
-    if (!ultimo) return;
-    setBusy(true);
-    try {
-      const next = await sumarStock(ultimo.producto, ubicacion);
-      recordar(next);
-      setUltimo({ ...ultimo, producto: next, cantidad: ultimo.cantidad + 1 });
-      setItems((n) => n + 1);
+      setDesconocido(codigo);
+      setFormulario(null);
+      setUltimo(null);
     } catch {
-      setAviso('No se pudo sumar el stock');
-    } finally {
-      setBusy(false);
+      window.clearTimeout(espera);
+      if (token !== busquedaRef.current) return;
+      setDesconocido(codigo);
+      setAviso('No se pudo consultar la serie');
     }
   }
 
-  async function menosUno() {
+  async function cambiar(delta: number) {
     if (!ultimo) return;
-    if (stockEn(ultimo.producto, ubicacion) <= 0) return;
+    if (delta < 0 && stockEn(ultimo.producto, ubicacion) <= 0) return;
     setBusy(true);
     try {
-      const next = await ajustarStock(ultimo.producto, ubicacion, -1);
-      recordar(next);
-      setUltimo({ ...ultimo, producto: next, cantidad: Math.max(0, ultimo.cantidad - 1) });
-      setItems((n) => Math.max(0, n - 1));
+      const next = await sumar(ultimo.producto, delta);
+      setUltimo({ ...ultimo, producto: next, cantidad: Math.max(0, ultimo.cantidad + delta) });
+      setItems((n) => Math.max(0, n + delta));
     } catch {
       setAviso('No se pudo ajustar el stock');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function abrirEdicion() {
+    if (!ultimo) return;
+    setEditNombre(ultimo.producto.nombre);
+    setEditPrecio(String(ultimo.producto.precio || ''));
+    setEditStock(String(stockEn(ultimo.producto, ubicacion)));
+    setEditando(true);
+  }
+
+  async function guardarEdicion() {
+    if (!ultimo || !editNombre.trim()) {
+      setAviso('Escribe el nombre del producto');
+      return;
+    }
+    setBusy(true);
+    try {
+      const qty = Math.max(0, Number(editStock || 0));
+      const next: ProductoConteo = {
+        ...ultimo.producto,
+        nombre: editNombre.trim(),
+        precio: Number(editPrecio || 0),
+        stock: ubicacion === 'Almacén' ? ultimo.producto.stock : qty,
+        stockAlmacen: ubicacion === 'Almacén' ? qty : ultimo.producto.stockAlmacen,
+      };
+      const guardado = await persistirProducto(next);
+      recordar(guardado);
+      setUltimo({ ...ultimo, producto: guardado });
+      setEditando(false);
+    } catch {
+      setAviso('No se pudo guardar el producto');
     } finally {
       setBusy(false);
     }
@@ -301,7 +365,7 @@ export function EscanerPantalla({ onCerrar }: { onCerrar: () => void }) {
     .slice(0, 6);
 
   return (
-    <div className="fixed inset-0 z-[80] bg-black text-white">
+    <div className="fixed inset-0 z-[80] bg-black text-white" onPointerDown={() => prepararSonido()}>
       <style>{`@keyframes escaner-linea { 0%,100%{ top: 14% } 50%{ top: 84% } }`}</style>
       <video
         ref={videoRef}
@@ -313,9 +377,16 @@ export function EscanerPantalla({ onCerrar }: { onCerrar: () => void }) {
 
       <div
         className={`pointer-events-none absolute inset-0 transition-colors duration-200 ${
-          golpe ? 'bg-emerald-400/25' : 'bg-transparent'
+          golpe ? 'bg-emerald-400/30' : 'bg-transparent'
         }`}
       />
+      {golpe ? (
+        <div className="pointer-events-none absolute inset-x-0 top-[18%] z-10 flex justify-center px-6">
+          <p className="max-w-full truncate rounded-2xl bg-emerald-400 px-4 py-2 font-mono text-[18px] font-semibold text-black shadow-lg">
+            {golpe}
+          </p>
+        </div>
+      ) : null}
 
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center pb-36">
         <div className="relative h-[42vh] w-[78vw] max-w-[420px]">
@@ -373,7 +444,10 @@ export function EscanerPantalla({ onCerrar }: { onCerrar: () => void }) {
           <p className="mt-1 text-[13px] text-white/70">En el iPhone, Safari pide permiso la primera vez.</p>
           <button
             type="button"
-            onClick={() => setIntento((n) => n + 1)}
+            onClick={() => {
+              prepararSonido();
+              setIntento((n) => n + 1);
+            }}
             className="mt-3 h-11 rounded-full bg-white px-5 text-[14px] font-semibold text-black"
           >
             Usar cámara
@@ -458,19 +532,20 @@ export function EscanerPantalla({ onCerrar }: { onCerrar: () => void }) {
                   onClick={() => setFormulario('crear')}
                   className="h-11 rounded-xl bg-[#1A1A1A] text-[14px] font-semibold text-white"
                 >
-                  Crear producto con este código
+                  Crear producto nuevo
                 </button>
                 <button
                   type="button"
                   onClick={() => setFormulario('asociar')}
                   className="h-11 rounded-xl bg-[#F1F2F4] text-[14px] font-medium"
                 >
-                  Asociar a producto existente
+                  Vincular a producto existente
                 </button>
               </div>
             )}
           </div>
         ) : ultimo ? (
+          <div>
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
               <p className="truncate text-[16px] font-semibold">{ultimo.producto.nombre}</p>
@@ -482,25 +557,86 @@ export function EscanerPantalla({ onCerrar }: { onCerrar: () => void }) {
                 sesión <span className="tabular-nums">{ultimo.cantidad}</span>
               </p>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                disabled={busy || stock <= 0}
-                onClick={() => void menosUno()}
-                className="h-11 w-11 rounded-full bg-white/10 text-[20px] disabled:opacity-40"
-                aria-label="Restar uno"
-              >
-                −
-              </button>
+            <div className="flex shrink-0 flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={busy || stock <= 0}
+                  onClick={() => void cambiar(-1)}
+                  className="h-11 w-11 rounded-full bg-white/10 text-[20px] disabled:opacity-40"
+                  aria-label="Restar uno"
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void cambiar(1)}
+                  className="h-11 rounded-full bg-white px-4 text-[14px] font-semibold text-black disabled:opacity-50"
+                >
+                  +1
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void cambiar(5)}
+                  className="h-11 rounded-full bg-white/15 px-3 text-[13px] font-semibold disabled:opacity-50"
+                >
+                  +5
+                </button>
+              </div>
+            </div>
+          </div>
+          {editando ? (
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              <input
+                value={editNombre}
+                onChange={(e) => setEditNombre(e.target.value)}
+                placeholder="Nombre"
+                className="col-span-3 h-11 rounded-xl bg-white px-3 text-[15px] text-black outline-none"
+              />
+              <input
+                value={editPrecio}
+                onChange={(e) => setEditPrecio(e.target.value)}
+                inputMode="decimal"
+                placeholder="Precio"
+                className="h-11 rounded-xl bg-white px-3 text-[15px] text-black outline-none tabular-nums"
+              />
+              <input
+                value={editStock}
+                onChange={(e) => setEditStock(e.target.value)}
+                inputMode="numeric"
+                placeholder="Stock"
+                className="h-11 rounded-xl bg-white px-3 text-[15px] text-black outline-none tabular-nums"
+              />
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void masUno()}
-                className="h-11 rounded-full bg-white px-4 text-[14px] font-semibold text-black disabled:opacity-50"
+                onClick={() => void guardarEdicion()}
+                className="h-11 rounded-xl bg-emerald-400 text-[13px] font-semibold text-black disabled:opacity-50"
               >
-                +1
+                Guardar
               </button>
             </div>
+          ) : (
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                onClick={abrirEdicion}
+                className="h-10 flex-1 rounded-xl bg-white/10 text-[13px] font-medium"
+              >
+                Editar
+              </button>
+              <button
+                type="button"
+                onClick={() => onEnviarVenta?.(ultimo.producto)}
+                disabled={!onEnviarVenta}
+                className="h-10 flex-1 rounded-xl bg-white text-[13px] font-semibold text-black disabled:opacity-40"
+              >
+                Enviar a venta
+              </button>
+            </div>
+          )}
           </div>
         ) : (
           <p className="text-[14px] text-white/70">
