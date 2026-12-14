@@ -1,4 +1,4 @@
-import type { ElementType, ReactNode } from 'react';
+import type { ElementType, HTMLAttributes, ReactNode } from 'react';
 
 const edges = {
   top: 'border-b',
@@ -12,11 +12,16 @@ export function GlassNavBar({
   edge = 'none',
   className = '',
   children,
+  ...rest
 }: {
   as?: ElementType;
   edge?: keyof typeof edges;
   className?: string;
   children: ReactNode;
-}) {
-  return <Tag className={`glass-nav ${edges[edge]} ${className}`.trim()}>{children}</Tag>;
+} & HTMLAttributes<HTMLElement>) {
+  return (
+    <Tag className={`glass-nav ${edges[edge]} ${className}`.trim()} {...rest}>
+      {children}
+    </Tag>
+  );
 }

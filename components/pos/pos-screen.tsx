@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { EscanerPantalla } from '@/components/inventario/escaner-pantalla';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { PosCart } from '@/components/pos/pos-cart';
 import { PosCatalog } from '@/components/pos/pos-catalog';
 import { PosFiadoModal } from '@/components/pos/pos-fiado-modal';
+import { PosLinkModal } from '@/components/pos/pos-link-modal';
 import { PosModal } from '@/components/pos/pos-modal';
 import { PosProductModal } from '@/components/pos/pos-product-modal';
 import { PosShell } from '@/components/pos/pos-shell';
@@ -14,6 +16,7 @@ import { usePos } from '@/lib/pos/use-pos';
 
 export function PosScreen() {
   const pos = usePos();
+  const [escaner, setEscaner] = useState(false);
   const search = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -29,9 +32,14 @@ export function PosScreen() {
     <PosShell
       toast={pos.toast}
       action={
-        <Button variant="secondary" className="h-9 px-3 text-xs" onClick={() => pos.setIsModalOpen(true)}>
-          + Producto
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" className="h-9 px-3 text-xs" onClick={() => setEscaner(true)}>
+            Escanear
+          </Button>
+          <Button variant="secondary" className="h-9 px-3 text-xs" onClick={() => pos.setIsModalOpen(true)}>
+            + Producto
+          </Button>
+        </div>
       }
     >
       <PosWorkspace>
@@ -66,9 +74,13 @@ export function PosScreen() {
           rec={pos.rec}
           vuelto={pos.vuelto}
           onCobrar={pos.cobrar}
+          textoCobrar={pos.textoCobrar}
+          desglose={pos.desglose}
           pagador={pos.pagador}
           onPagador={pos.setPagador}
-          pidePagador={pos.metodoPago === 'Yape' || pos.metodoPago === 'Plin' || pos.metodoPago === 'Tarjeta'}
+          pidePagador={
+            (pos.metodoPago === 'Yape' || pos.metodoPago === 'Plin' || pos.metodoPago === 'Tarjeta') && !pos.cobraConLink
+          }
           showReprint={pos.showReprint}
           onReprint={pos.reprint}
           rapidaOpen={pos.rapidaOpen}
@@ -102,6 +114,8 @@ export function PosScreen() {
           onSave={pos.handleGuardarProducto}
         />
       )}
+
+      {pos.link ? <PosLinkModal link={pos.link} onCerrar={() => void pos.cerrarLink()} /> : null}
 
       {pos.fiadoOpen && (
         <PosFiadoModal
@@ -138,6 +152,8 @@ export function PosScreen() {
           </div>
         </PosModal>
       ) : null}
+
+      {escaner ? <EscanerPantalla onCerrar={() => setEscaner(false)} /> : null}
     </PosShell>
   );
 }

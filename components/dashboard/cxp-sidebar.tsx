@@ -14,7 +14,7 @@ export function CxpSidebar() {
           <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center font-black">R</div>
           <div>
             <p className="text-[13px] font-bold">RETAIL OS</p>
-            <p className="text-[8px] text-muted tracking-[0.16em] uppercase">Por pagar</p>
+            <p className="text-[8px] text-muted tracking-[0.16em] uppercase">Proveedores</p>
           </div>
         </Link>
       </div>

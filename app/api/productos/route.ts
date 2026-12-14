@@ -9,7 +9,7 @@ export async function GET() {
     const cuentaId = await exigirCuentaId();
     if (cuentaId instanceof NextResponse) return cuentaId;
     const rows = await all(
-      'SELECT id, nombre, precio, costo, stock, "stockAlmacen", sku, "createdAt" FROM productos WHERE "cuentaId" = ? ORDER BY "createdAt" DESC',
+      'SELECT id, nombre, precio, costo, stock, "stockAlmacen", sku, barcode, "createdAt" FROM productos WHERE "cuentaId" = ? ORDER BY "createdAt" DESC',
       [cuentaId]
     );
     return NextResponse.json(rows);
@@ -37,17 +37,21 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: 'Nombre obligatorio' }, { status: 400 });
     }
 
-    const existing = await get('SELECT id FROM productos WHERE id = ? AND "cuentaId" = ?', [id, cuentaId]);
+    const existing = await get<{ id: string; barcode?: string }>(
+      'SELECT id, barcode FROM productos WHERE id = ? AND "cuentaId" = ?',
+      [id, cuentaId]
+    );
+    const barcode = body.barcode == null ? String(existing?.barcode || '') : String(body.barcode).trim();
     if (existing) {
       await run(
-        `UPDATE productos SET nombre = ?, precio = ?, costo = ?, stock = ?, "stockAlmacen" = ?, sku = ?, imagen = ? WHERE id = ? AND "cuentaId" = ?`,
-        [nombre, precio, costo, stock, stockAlmacen, sku, imagen, id, cuentaId]
+        `UPDATE productos SET nombre = ?, precio = ?, costo = ?, stock = ?, "stockAlmacen" = ?, sku = ?, barcode = ?, imagen = ? WHERE id = ? AND "cuentaId" = ?`,
+        [nombre, precio, costo, stock, stockAlmacen, sku, barcode, imagen, id, cuentaId]
       );
     } else {
       await run(
-        `INSERT INTO productos (id, nombre, precio, costo, stock, "stockAlmacen", sku, imagen, "createdAt", "cuentaId")
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [id, nombre, precio, costo, stock, stockAlmacen, sku, imagen, createdAt, cuentaId]
+        `INSERT INTO productos (id, nombre, precio, costo, stock, "stockAlmacen", sku, barcode, imagen, "createdAt", "cuentaId")
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, nombre, precio, costo, stock, stockAlmacen, sku, barcode, imagen, createdAt, cuentaId]
       );
     }
 

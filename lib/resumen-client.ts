@@ -53,6 +53,12 @@ export function aplicarPendientes(base: Resumen, pendientes: VentaLigera[]): Res
       next.cxcN += 1;
       continue;
     }
+    if (String(p.canal || '').toUpperCase() === 'TARJETA') {
+      next.ventasHoy += 1;
+      next.ventasMontoHoy = money(next.ventasMontoHoy + monto);
+      next.entradasHoy = money(next.entradasHoy + monto);
+      continue;
+    }
     next.ventasHoy += 1;
     next.ventasMontoHoy = money(next.ventasMontoHoy + monto);
     next.entradasHoy = money(next.entradasHoy + monto);
@@ -85,9 +91,9 @@ export function writeResumenCache(data: Resumen) {
 
 export async function fetchResumen(): Promise<Resumen | null> {
   try {
-    const res = await fetch('/api/resumen', { cache: 'no-store' });
-    if (!res.ok) return null;
-    const json = await res.json();
+    const { cachedGetJson } = await import('@/lib/fetch-cache');
+    const json = await cachedGetJson<Record<string, unknown>>('/api/resumen', 5_000);
+    if (!json) return null;
     if (json?.error && json.cajon == null) return null;
     return {
       cajon: Number(json.cajon || 0),
@@ -100,8 +106,8 @@ export async function fetchResumen(): Promise<Resumen | null> {
       fiadosHoy: Number(json.fiadosHoy || 0),
       arqueoHoy: json.arqueoHoy
         ? {
-            declarado: Number(json.arqueoHoy.declarado || 0),
-            diferencia: Number(json.arqueoHoy.diferencia || 0),
+            declarado: Number((json.arqueoHoy as { declarado?: number }).declarado || 0),
+            diferencia: Number((json.arqueoHoy as { diferencia?: number }).diferencia || 0),
           }
         : null,
       cxcTotal: Number(json.cxcTotal || 0),

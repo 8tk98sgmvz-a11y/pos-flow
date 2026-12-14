@@ -59,16 +59,11 @@ export default function CierrePage() {
       setCxcAll(xc);
       setCxpAll(xp);
     };
-    load();
-    const stop = onLive(() => void load());
-    const id = setInterval(() => {
-      load();
+    void load();
+    return onLive(() => {
+      void load();
       setTick((n) => n + 1);
-    }, 2000);
-    return () => {
-      stop();
-      clearInterval(id);
-    };
+    });
   }, []);
 
   const d = useMemo(() => {
@@ -201,7 +196,7 @@ export default function CierrePage() {
         <div className="rounded-2xl border border-white/10 bg-surface p-4">
           <p className="text-[13px] font-medium mb-3">Lo que no es tuyo todavía</p>
           <Row k={`Fiados abiertos (${d.cxcN})`} v={soles(d.cxc)} />
-          <Row k={`Por pagar (${d.cxpN})`} v={soles(d.cxp)} red />
+          <Row k={`Deudas a proveedores (${d.cxpN})`} v={soles(d.cxp)} red />
           <Row k="Reserva mínima de caja" v={soles(RESERVA_MINIMA)} />
           <p className="text-[12px] text-slate-500 mt-3">
             Fiado no se lleva. Tarjeta no se lleva hasta que caiga. Reserva no se toca.

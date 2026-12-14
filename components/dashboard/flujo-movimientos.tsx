@@ -8,6 +8,7 @@ import { fechaFlujo } from '@/lib/flujo/fecha';
 import { etiquetaNaturaleza, leerNaturaleza, tituloLimpio } from '@/lib/flujo/naturaleza';
 import type { VentaFlujo } from '@/lib/flujo/tipos';
 import { esDigital, esFiado, money } from '@/lib/money';
+import { ETIQUETA_ESTADO, NOMBRES_PASARELA, type PagoVista } from '@/lib/services/pagos';
 
 const TAMANO = 20;
 
@@ -78,16 +79,25 @@ function fichaCaja(m: MovimientoCaja): Ficha {
   };
 }
 
-function lineaVenta(v: VentaFlujo, i: number): Linea {
+function lineaVenta(v: VentaFlujo, i: number, pago?: PagoVista): Linea {
   const fiado = esFiado(v.canal);
+  const ficha = fichaVenta(v);
+  if (pago) {
+    ficha.medio = `${NOMBRES_PASARELA[pago.proveedor]} · ${ETIQUETA_ESTADO[pago.estado]}`;
+    ficha.filas.push(
+      { label: 'Comisión', value: soles(pago.comisionMonto) },
+      { label: 'Neto', value: soles(pago.montoNeto) },
+      { label: 'Referencia', value: pago.referenciaExterna || '—' }
+    );
+  }
   return {
     id: v.id || `venta-${i}`,
     titulo: tituloVenta(v),
     cuando: fechaFlujo(v.createdAt),
-    medio: medio(v.canal),
+    medio: pago ? ficha.medio : medio(v.canal),
     monto: Number(v.montoTotal || 0),
-    tono: fiado ? 'warning' : 'success',
-    ficha: fichaVenta(v),
+    tono: fiado || (pago && pago.estado !== 'settled' && pago.estado !== 'failed') ? 'warning' : pago?.estado === 'failed' ? 'danger' : 'success',
+    ficha,
   };
 }
 
@@ -116,8 +126,9 @@ function Dato({ label, value }: { label: string; value: string }) {
   );
 }
 
-function ordenar(ventas: VentaFlujo[], caja: MovimientoCaja[]) {
-  const lineasVenta = ventas.map((v, i) => ({ createdAt: v.createdAt, linea: lineaVenta(v, i) }));
+function ordenar(ventas: VentaFlujo[], caja: MovimientoCaja[], pagos: PagoVista[] = []) {
+  const porVenta = new Map(pagos.filter((p) => p.ventaId).map((p) => [p.ventaId, p]));
+  const lineasVenta = ventas.map((v, i) => ({ createdAt: v.createdAt, linea: lineaVenta(v, i, v.id ? porVenta.get(v.id) : undefined) }));
   const lineasCaja = caja.map((m, i) => ({ createdAt: m.createdAt, linea: lineaCaja(m, i) }));
   return [...lineasVenta, ...lineasCaja]
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
@@ -127,6 +138,7 @@ function ordenar(ventas: VentaFlujo[], caja: MovimientoCaja[]) {
 export function MovimientosLista({
   ventas,
   caja,
+  pagos = [],
   loading,
   vacio,
   titulo,
@@ -135,6 +147,7 @@ export function MovimientosLista({
 }: {
   ventas: VentaFlujo[];
   caja: MovimientoCaja[];
+  pagos?: PagoVista[];
   loading: boolean;
   vacio: string;
   titulo?: string;
@@ -143,9 +156,9 @@ export function MovimientosLista({
 }) {
   const [abierta, setAbierta] = useState<Ficha | null>(null);
   const filas = useMemo(() => {
-    const lineas = ordenar(ventas, caja);
+    const lineas = ordenar(ventas, caja, pagos);
     return limite ? lineas.slice(0, limite) : lineas;
-  }, [ventas, caja, limite]);
+  }, [ventas, caja, pagos, limite]);
 
   return (
     <div>
@@ -216,16 +229,19 @@ export function MovimientosLista({
 export function FlujoMovimientos({
   filas,
   caja,
+  pagos = [],
   loading,
 }: {
   filas: VentaFlujo[];
   caja: MovimientoCaja[];
+  pagos?: PagoVista[];
   loading: boolean;
 }) {
   return (
     <MovimientosLista
       ventas={filas}
       caja={caja}
+      pagos={pagos}
       loading={loading}
       titulo="Entradas y salidas"
       vacio="No hay entradas ni salidas en este período."

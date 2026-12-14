@@ -4,18 +4,21 @@ import { useEffect, useMemo, useState } from 'react';
 import type { CuentaPorCobrar } from '@/lib/cxc';
 import { ordenarCuentas } from '@/lib/cuentas/ordenar';
 import { onLiveRefresh } from '@/lib/refresh';
-import { guardarTelefonoFiado, listarFiadosAbiertos } from './api';
+import { guardarTelefonoFiado, listarFiadosTodos } from './api';
 import { sonarCobro } from '@/lib/sonido';
 import { cobrarFiado } from './cobrar';
 import { fiadosAbiertos, filtrarFiados, totalFiados } from './filtrar';
 import { telefonoWhatsApp, textoFiado } from './mensaje';
 
+export type FiadoFiltro = 'todos' | 'pendiente' | 'aldia';
+
 export function useFiados() {
   const [q, setQ] = useState('');
+  const [filtro, setFiltro] = useState<FiadoFiltro>('pendiente');
   const [rows, setRows] = useState<CuentaPorCobrar[]>([]);
 
   const cargar = async () => {
-    setRows(await listarFiadosAbiertos());
+    setRows(await listarFiadosTodos());
   };
 
   useEffect(() => onLiveRefresh(() => void cargar()), []);
@@ -42,11 +45,17 @@ export function useFiados() {
   };
 
   const abiertas = useMemo(() => fiadosAbiertos(rows), [rows]);
+  const porEstado = useMemo(() => {
+    if (filtro === 'pendiente') return abiertas;
+    if (filtro === 'aldia') return rows.filter((r) => r.estado === 'PAGADA');
+    return rows;
+  }, [rows, abiertas, filtro]);
+
   const filtradas = useMemo(
-    () => ordenarCuentas(filtrarFiados(rows, abiertas, q)),
-    [rows, abiertas, q]
+    () => ordenarCuentas(filtrarFiados(porEstado, porEstado, q)),
+    [porEstado, q]
   );
   const total = useMemo(() => totalFiados(abiertas), [abiertas]);
 
-  return { q, setQ, total, abiertas, filtradas, cargar, cobrar, abrirWhatsApp };
+  return { q, setQ, filtro, setFiltro, total, abiertas, filtradas, cargar, cobrar, abrirWhatsApp };
 }

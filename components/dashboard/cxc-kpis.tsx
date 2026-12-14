@@ -23,7 +23,7 @@ export function CxcKpis({
       <CxcStatCard
         icon={<CxcClockIcon />}
         iconBg="bg-[#2563EB]"
-        title="Total por cobrar"
+        title="Total fiados por cobrar"
         value={`S/ ${fmt(total)}`}
         footer="Fiados abiertos"
       />

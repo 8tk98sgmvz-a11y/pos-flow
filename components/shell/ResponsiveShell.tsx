@@ -1,17 +1,33 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { GuardaCuenta } from '@/components/dashboard/guarda-cuenta';
 import { useCristal } from '@/lib/shell/use-cristal';
+import { useShellMode } from '@/lib/shell/use-shell-mode';
 import { useSubtitulo } from '@/lib/shell/use-subtitulo';
-import { AppDock } from '@/components/shell/app/AppDock';
+import { AppTabBar } from '@/components/shell/app/AppDock';
 import { AppTopBar } from '@/components/shell/app/AppTopBar';
 import { PcSidebar } from '@/components/shell/pc/PcSidebar';
 import { PcTopBar } from '@/components/shell/pc/PcTopBar';
 
+const PREFETCH = [
+  '/',
+  '/pos',
+  '/pedidos',
+  '/productos',
+  '/serie',
+  '/cuentas',
+  '/flujo-de-caja',
+  '/flujo-de-caja/finanzas',
+  '/arqueo',
+  '/ajustes',
+];
+
 /**
- * Shell híbrido: chrome PC y App aislados en componentes distintos.
- * Datos/sesión/APIs compartidos vía GuardaCuenta; layout sin solapes al resize.
+ * Shell Admin híbrido: un chrome por breakpoint (PC o App).
+ * Mismo título/acción/datos; no duplica árboles al ampliar la ventana.
  */
 export function ResponsiveShell({
   title,
@@ -27,7 +43,20 @@ export function ResponsiveShell({
   showHeader?: boolean;
 }) {
   const subtitle = useSubtitulo();
+  const router = useRouter();
+  const mode = useShellMode();
+  const isPc = mode === 'pc';
   useCristal();
+
+  useEffect(() => {
+    for (const href of PREFETCH) {
+      try {
+        router.prefetch(href);
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [router]);
 
   return (
     <GuardaCuenta>
@@ -35,21 +64,21 @@ export function ResponsiveShell({
         className={`shell-root flex font-sans text-foreground ${
           fill ? 'h-dvh overflow-hidden' : 'min-h-screen'
         }`}
+        data-shell-mode={mode}
       >
-        {/* PC only */}
-        <PcSidebar />
+        {isPc ? <PcSidebar /> : null}
 
         <div
           className={`flex min-w-0 flex-1 flex-col ${
-            /* reserva isla App; en md+ no hay dock */
-            'pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'
+            isPc ? '' : 'pb-[calc(4.5rem+env(safe-area-inset-bottom))]'
           } ${fill ? 'min-h-0' : ''}`}
         >
           {showHeader ? (
-            <>
-              <AppTopBar title={title} subtitle={subtitle} action={action} />
+            isPc ? (
               <PcTopBar title={title} subtitle={subtitle} action={action} />
-            </>
+            ) : (
+              <AppTopBar title={title} subtitle={subtitle} action={action} />
+            )
           ) : null}
 
           <main
@@ -61,8 +90,7 @@ export function ResponsiveShell({
           </main>
         </div>
 
-        {/* App only */}
-        <AppDock />
+        {!isPc ? <AppTabBar /> : null}
       </div>
     </GuardaCuenta>
   );

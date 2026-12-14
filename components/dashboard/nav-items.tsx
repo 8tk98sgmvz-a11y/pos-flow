@@ -5,11 +5,7 @@ import { navIcon } from '@/components/shell/nav-icons';
 
 export type MenuItem = { name: string; icon: ReactNode; href: string };
 
-/**
- * Compat para sidebars legacy (escritorio).
- * Fuente de verdad PC: lib/shell/pc-nav.ts
- * Fuente de verdad App: lib/shell/app-nav.ts (AppDock)
- */
+/** Compat legacy ← admin-nav vía pc-nav. */
 export const menuItems: MenuItem[] = PC_NAV_PRIMARY.map((i) => ({
   name: i.name,
   href: i.href,

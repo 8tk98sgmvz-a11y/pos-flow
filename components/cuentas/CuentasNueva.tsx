@@ -33,7 +33,7 @@ export function CuentasNueva({
   return (
     <CuentasSheet
       titulo="Nueva cuenta"
-      sub={cobrar ? 'Por cobrar' : 'Por pagar'}
+      sub={cobrar ? 'Fiados por cobrar' : 'Deudas a proveedores'}
       onCerrar={onCerrar}
     >
       <div className="space-y-3">

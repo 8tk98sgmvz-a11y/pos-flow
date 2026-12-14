@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { FlujoShell } from '@/components/dashboard/flujo-shell';
+import { FastBackLink } from '@/components/shell/FastBackLink';
 import { listarProductosFinanza, type ProductoFinanza } from '@/lib/finanzas/productos';
 
 function soles(n: number) {
@@ -34,9 +34,9 @@ export default function DetalleProductosPage() {
   return (
     <FlujoShell>
       <div className="pb-24">
-        <Link href="/flujo-de-caja/finanzas" className="text-caption text-primary">
-          Finanzas
-        </Link>
+        <FastBackLink href="/flujo-de-caja/finanzas" className="text-caption text-primary">
+          ← Finanzas
+        </FastBackLink>
         <div className="mt-ds-4 rounded-2xl bg-surface ring-1 ring-white/[0.08]">
           <table className="w-full border-separate border-spacing-0 text-footnote text-foreground">
             <thead>

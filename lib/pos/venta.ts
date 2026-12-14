@@ -1,7 +1,8 @@
 import { diaNegocio } from '@/lib/money';
-import { pingLive } from '@/lib/live';
+import { anularVentaServicio, registrarVenta } from '@/lib/services/venta';
 import type { ItemCarrito, VentaHoy } from './tipos';
 
+/** Compat: delega al servicio único atómico. */
 export async function postVenta(
   id: string,
   createdAt: string,
@@ -10,31 +11,21 @@ export async function postVenta(
   items: ItemCarrito[],
   montoTotal: number,
   costo: number,
-  cliente = ''
+  cliente = '',
+  extra?: { fiado?: { cliente: string; telefono?: string }; tarjetaCodigo?: string }
 ) {
-  const res = await fetch('/api/ventas', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      id,
-      createdAt,
-      montoTotal,
-      costoTotal: costo,
-      canal,
-      descripcion,
-      cliente,
-      items: items.map((i) => ({
-        productoId: i.id,
-        nombre: i.nombre,
-        sku: i.sku,
-        quantity: i.quantity,
-        precio: i.precio,
-        costo: i.costo,
-      })),
-    }),
+  return registrarVenta({
+    id,
+    createdAt,
+    canal,
+    descripcion,
+    items,
+    montoTotal,
+    costoTotal: costo,
+    cliente,
+    fiado: extra?.fiado,
+    tarjetaCodigo: extra?.tarjetaCodigo,
   });
-  if (!res.ok) throw new Error('API error');
-  return res.json();
 }
 
 export async function listarVentasHoy(): Promise<VentaHoy[]> {
@@ -46,6 +37,7 @@ export async function listarVentasHoy(): Promise<VentaHoy[]> {
     const hoy = diaNegocio();
     return rows
       .filter((v: VentaHoy) => diaNegocio(v.createdAt) === hoy)
+      .filter((v: VentaHoy) => String(v.estado || '').toUpperCase() !== 'ESPERA_PAGO')
       .map((v: VentaHoy) => ({
         id: String(v.id || ''),
         createdAt: String(v.createdAt || ''),
@@ -62,11 +54,5 @@ export async function listarVentasHoy(): Promise<VentaHoy[]> {
 }
 
 export async function anularVenta(id: string) {
-  const res = await fetch('/api/ventas', {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id, estado: 'ANULADA' }),
-  });
-  if (!res.ok) throw new Error('No se pudo anular');
-  pingLive();
+  await anularVentaServicio(id);
 }

@@ -3,5 +3,5 @@
   { name: 'Resumen', href: '/' },
   { name: 'Arqueo', href: '/arqueo' },
   { name: 'Fiados', href: '/cuentas-por-cobrar' },
-  { name: 'Por pagar', href: '/cuentas-por-pagar' },
+  { name: 'Deudas a proveedores', href: '/cuentas-por-pagar' },
 ];

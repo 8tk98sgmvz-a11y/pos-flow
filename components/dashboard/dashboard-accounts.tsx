@@ -29,23 +29,23 @@ export function DashboardAccounts({
       <AccountCard
         icon={<Icons.FileText />}
         tone="blue"
-        title="Cuentas por Cobrar"
+        title="Fiados por cobrar"
         amount={fmt(cxcTotal)}
-        subtitle={`${cxcN} fiados abiertos`}
+        subtitle={`${cxcN} créditos de clientes`}
       >
         <NoticeBox
           variant="danger"
           title="Pendiente real"
-          description="Mismo dato que /cuentas-por-cobrar"
+          description="Misma cartera que Clientes → Fiados"
         />
       </AccountCard>
 
       <AccountCard
         icon={<Icons.CreditCard />}
         tone="violet"
-        title="Cuentas por Pagar"
+        title="Deudas a proveedores"
         amount={fmt(cxpTotal)}
-        subtitle={`${cxpN} facturas abiertas`}
+        subtitle={`${cxpN} compras por pagar`}
       >
         <NoticeBox variant="warning" title="Deuda real" description={`S/ ${fmt(cxpTotal)}`} />
       </AccountCard>

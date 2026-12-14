@@ -48,7 +48,7 @@ export function DashboardKpis({
             <Money value={montoCentro(cxcTotal)} />
           </div>
           <Text variant="caption" className="mt-ds-3">
-            {cxcN} por cobrar
+            {cxcN} fiados por cobrar
           </Text>
         </Card>
       </Link>

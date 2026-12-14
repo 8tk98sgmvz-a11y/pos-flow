@@ -18,7 +18,7 @@ export function notaCaja(
     return d > 0 ? `Sobra S/ ${fmt(d)}` : `Falta S/ ${fmt(Math.abs(d))}`;
   }
   if (arqueoHoy) return 'Caja cuadrada';
-  const fiados = fiadosHoy > 0 ? ` · ${fiadosHoy} por cobrar` : '';
+  const fiados = fiadosHoy > 0 ? ` · ${fiadosHoy} fiados por cobrar` : '';
   return `Digital S/ ${fmt(digitalHoy)}${fiados}`;
 }
 

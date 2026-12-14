@@ -15,6 +15,7 @@ END`;
 type Fila = {
   efectivo?: number | string;
   digital?: number | string;
+  liquidado?: number | string;
   cobradas?: number | string;
   ventas_monto?: number | string;
   fiados_n?: number | string;
@@ -40,17 +41,19 @@ export async function GET() {
       `SELECT
          (SELECT COALESCE(SUM("montoTotal") FILTER (
             WHERE upper(COALESCE(canal, 'EFECTIVO')) NOT IN ('YAPE', 'TARJETA', 'PLIN', 'FIADO')
-              AND upper(COALESCE(estado, '')) <> 'ANULADA'
+              AND upper(COALESCE(estado, '')) NOT IN ('ANULADA', 'ESPERA_PAGO')
           ), 0)
           FROM ventas WHERE "cuentaId" = ? AND ${LIMA} = ?) AS efectivo,
          (SELECT COALESCE(SUM("montoTotal") FILTER (
-            WHERE upper(canal) IN ('YAPE', 'TARJETA', 'PLIN')
-              AND upper(COALESCE(estado, '')) <> 'ANULADA'
+            WHERE upper(canal) IN ('YAPE', 'PLIN')
+              AND upper(COALESCE(estado, '')) NOT IN ('ANULADA', 'ESPERA_PAGO')
           ), 0)
           FROM ventas WHERE "cuentaId" = ? AND ${LIMA} = ?) AS digital,
-         (SELECT COUNT(*) FILTER (WHERE upper(COALESCE(canal, '')) <> 'FIADO' AND upper(COALESCE(estado, '')) <> 'ANULADA')
+         (SELECT COALESCE(SUM("montoNeto") FILTER (WHERE estado = 'settled'), 0)
+          FROM pagos WHERE "cuentaId" = ? AND ${LIMA} = ?) AS liquidado,
+         (SELECT COUNT(*) FILTER (WHERE upper(COALESCE(canal, '')) <> 'FIADO' AND upper(COALESCE(estado, '')) NOT IN ('ANULADA', 'ESPERA_PAGO'))
           FROM ventas WHERE "cuentaId" = ? AND ${LIMA} = ?) AS cobradas,
-         (SELECT COALESCE(SUM("montoTotal") FILTER (WHERE upper(COALESCE(canal, '')) <> 'FIADO' AND upper(COALESCE(estado, '')) <> 'ANULADA'), 0)
+         (SELECT COALESCE(SUM("montoTotal") FILTER (WHERE upper(COALESCE(canal, '')) <> 'FIADO' AND upper(COALESCE(estado, '')) NOT IN ('ANULADA', 'ESPERA_PAGO')), 0)
           FROM ventas WHERE "cuentaId" = ? AND ${LIMA} = ?) AS ventas_monto,
          (SELECT COUNT(*) FILTER (WHERE upper(canal) = 'FIADO')
           FROM ventas WHERE "cuentaId" = ? AND ${LIMA} = ?) AS fiados_n,
@@ -78,6 +81,7 @@ export async function GET() {
         cuenta, day,
         cuenta, day,
         cuenta, day,
+        cuenta, day,
         cuenta,
         cuenta,
         cuenta,
@@ -92,7 +96,7 @@ export async function GET() {
   const ingresos = Number(row?.ingresos || 0);
   const gastosEfectivo = Number(row?.gastos_efectivo || 0);
   const cajon = money(efectivo + ingresos - gastosEfectivo);
-  const digitalHoy = money(Number(row?.digital || 0));
+  const digitalHoy = money(Number(row?.digital || 0) + Number(row?.liquidado || 0));
   const ventasMonto = money(Number(row?.ventas_monto || 0));
   const ingresosAll = money(Number(row?.ingresos_all || 0));
   const gastosAll = money(Number(row?.gastos_all || 0));

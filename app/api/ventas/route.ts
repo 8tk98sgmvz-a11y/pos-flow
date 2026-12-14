@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { cuentaActual, exigirCuentaId } from '@/lib/cuenta';
 import { all, get, run, transaction } from '@/lib/db';
 import { registrarAuditoria } from '@/lib/services/server/auditoria';
+import { registrarPagoEnTx } from '@/lib/services/server/pagos';
 import { normalizarUbicacion } from '@/lib/inventario/ubicacion';
 import {
   marcarUnidadesVendidasTx,
@@ -63,7 +64,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Fiado requiere cliente' }, { status: 400 });
     }
 
-    await transaction(async (tx) => {
+    const pago = await transaction(async (tx) => {
       if (tarjetaCodigo) {
         const card = await tx.get<{ id: string; saldo: number; estado: string }>(
           `SELECT id, saldo, estado FROM tarjetas_regalo
@@ -186,18 +187,24 @@ export async function POST(request: Request) {
         );
       }
 
+      const pago =
+        !esFiado && canalNorm === 'TARJETA'
+          ? await registrarPagoEnTx(tx, { cuentaId, ventaId: id, montoBruto: monto, createdAt })
+          : null;
+
       await registrarAuditoria(tx, {
         cuentaId,
         usuario,
         accion: esFiado ? 'FIADO' : 'COBRAR',
         entidad: 'venta',
         entidadId: id,
-        detalle: `${canalNorm} S/ ${monto.toFixed(2)} · ${ubicacion}${tarjetaCodigo ? ` · TG ${tarjetaCodigo}` : ''}`,
+        detalle: `${canalNorm} S/ ${monto.toFixed(2)} · ${ubicacion}${pago ? ` · neto S/ ${pago.montoNeto.toFixed(2)}` : ''}${tarjetaCodigo ? ` · TG ${tarjetaCodigo}` : ''}`,
       });
+      return pago;
     });
 
     const venta = await get('SELECT * FROM ventas WHERE id = ? AND "cuentaId" = ?', [id, cuentaId]);
-    return NextResponse.json(venta);
+    return NextResponse.json({ ...venta, pago });
   } catch (e) {
     console.error('POST /api/ventas error:', e);
     return NextResponse.json({ error: String(e) }, { status: 500 });
@@ -263,6 +270,13 @@ export async function PATCH(request: Request) {
             `UPDATE cuentas_por_cobrar SET estado = 'PAGADA'
              WHERE "ventaId" = ? AND "cuentaId" = ? AND estado = 'ABIERTA'`,
             [id, cuentaId]
+          );
+        }
+        if (String(actual.canal || '').toUpperCase() === 'TARJETA') {
+          await tx.run(
+            `UPDATE pagos SET estado = 'refunded', "updatedAt" = ?
+             WHERE "ventaId" = ? AND "cuentaId" = ? AND estado NOT IN ('refunded', 'failed')`,
+            [new Date().toISOString(), id, cuentaId]
           );
         }
         await registrarAuditoria(tx, {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import { irAtras } from '@/lib/shell/fast-nav';
 
 export function SettingsHeader({
   titulo = 'Ajustes',
@@ -9,12 +9,6 @@ export function SettingsHeader({
   titulo?: string;
   onBack?: () => void;
 }) {
-  const router = useRouter();
-  const salir = () => {
-    if (window.history.length > 1) router.back();
-    else router.push('/');
-  };
-
   return (
     <div className="mb-3 flex shrink-0 items-center gap-2.5">
       {onBack ? (
@@ -35,7 +29,7 @@ export function SettingsHeader({
       <button
         type="button"
         aria-label="Cerrar"
-        onClick={salir}
+        onClick={() => irAtras('/')}
         className="glass-button flex h-9 w-9 items-center justify-center px-0 text-[18px] leading-none"
       >
         ×

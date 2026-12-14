@@ -94,7 +94,7 @@ const menu = [
   { name: 'Resumen', href: '/', icon: <Icon.Home /> },
   { name: 'Arqueo', href: '/arqueo', icon: <Icon.Flow /> },
   { name: 'Fiados', href: '/cuentas-por-cobrar', icon: <Icon.Receive /> },
-  { name: 'Por pagar', href: '/cuentas-por-pagar', icon: <Icon.Pay /> },
+  { name: 'Deudas a proveedores', href: '/cuentas-por-pagar', icon: <Icon.Pay /> },
 ];
 
 const categorias = [
@@ -154,12 +154,11 @@ export default function ResultadosPage() {
   const periodos = ['Hoy', 'Semana', 'Mes', 'Personalizado'];
 
   useEffect(() => {
-    const load = () => {
-      import('@/lib/pnl').then(({ resumenPnl }) => resumenPnl().then(setPnl)).catch(() => {});
-    };
-    load();
-    const id = setInterval(load, 2000);
-    return () => clearInterval(id);
+    void import('@/lib/pnl').then(({ resumenPnl, readPnlCache }) => {
+      const cached = readPnlCache();
+      if (cached) setPnl(cached);
+      return resumenPnl().then(setPnl);
+    }).catch(() => {});
   }, []);
 
   const pieLive = [

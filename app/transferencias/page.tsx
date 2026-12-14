@@ -3,9 +3,11 @@
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { onLive } from '@/lib/live';
-import { crearTransferencia, listarTransferencias, type Transferencia } from '@/lib/transferencias';
+import { useInventarioOps } from '@/hooks/useInventarioOps';
+import type { Transferencia } from '@/lib/transferencias';
 
 export default function TransferenciasPage() {
+  const { transferir, listar, busy: hookBusy } = useInventarioOps();
   const [rows, setRows] = useState<Transferencia[]>([]);
   const [origen, setOrigen] = useState('Tienda');
   const [destino, setDestino] = useState('Almacén');
@@ -16,7 +18,7 @@ export default function TransferenciasPage() {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const load = async () => setRows(await listarTransferencias());
+  const load = async () => setRows((await listar()) as Transferencia[]);
 
   useEffect(() => {
     void load();
@@ -28,7 +30,7 @@ export default function TransferenciasPage() {
     setBusy(true);
     setMsg('');
     try {
-      await crearTransferencia({
+      await transferir({
         origen,
         destino,
         sku,
@@ -40,7 +42,7 @@ export default function TransferenciasPage() {
       setSku('');
       setNota('');
       setCantidad('1');
-      setMsg('Transferencia registrada');
+      setMsg('Transferencia registrada · stock actualizado');
       await load();
     } catch (err) {
       setMsg(err instanceof Error ? err.message : 'Error');
@@ -48,6 +50,7 @@ export default function TransferenciasPage() {
       setBusy(false);
     }
   }
+  const blocked = busy || hookBusy;
 
   return (
     <div className="mx-auto max-w-3xl px-5 py-6 text-foreground">
@@ -120,7 +123,7 @@ export default function TransferenciasPage() {
         <div className="flex items-center gap-3 pt-1">
           <button
             type="submit"
-            disabled={busy}
+            disabled={blocked}
             className="glass-button glass-button-primary h-11 rounded-xl px-5 text-[14px] font-medium disabled:opacity-50"
           >
             Registrar transferencia

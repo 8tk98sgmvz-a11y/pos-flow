@@ -12,6 +12,18 @@ export async function listarFiadosAbiertos(): Promise<CuentaPorCobrar[]> {
   }
 }
 
+/** Todas las cuentas (ABIERTA + PAGADA) para filtros Clientes. */
+export async function listarFiadosTodos(): Promise<CuentaPorCobrar[]> {
+  try {
+    const res = await fetch('/api/cxc', { cache: 'no-store' });
+    if (!res.ok) return listarFiadosAbiertos();
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return listarFiadosAbiertos();
+  }
+}
+
 export async function marcarFiadoPagado(id: string) {
   await apiSend('/api/cxc', 'PATCH', { id, estado: 'PAGADA' });
 }

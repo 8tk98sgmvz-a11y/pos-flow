@@ -42,12 +42,7 @@ export function SerieInventarioScreen() {
 
   useEffect(() => {
     void load();
-    const stop = onLive(() => void load());
-    const id = setInterval(() => void load(), 2000);
-    return () => {
-      stop();
-      clearInterval(id);
-    };
+    return onLive(() => void load());
   }, []);
 
   useEffect(() => {

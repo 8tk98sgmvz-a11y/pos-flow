@@ -24,7 +24,7 @@ function MovimientosFlujo() {
   const desde = params.get('desde') || '';
   const hasta = params.get('hasta') || '';
   const consulta = rangoConsulta(desde, hasta);
-  const { loading, todas, cajaTodas } = useFlujo();
+  const { loading, todas, cajaTodas, pagos } = useFlujo();
   const ventas = useMemo(
     () => (consulta ? filtrarPorFecha(todas, 'rango', consulta.desde, consulta.hasta) : todas),
     [todas, consulta]
@@ -32,6 +32,10 @@ function MovimientosFlujo() {
   const caja = useMemo(
     () => (consulta ? filtrarPorFecha(cajaTodas, 'rango', consulta.desde, consulta.hasta) : cajaTodas),
     [cajaTodas, consulta]
+  );
+  const cobros = useMemo(
+    () => (consulta ? filtrarPorFecha(pagos, 'rango', consulta.desde, consulta.hasta) : pagos),
+    [pagos, consulta]
   );
   const filtro = consulta ? `?desde=${consulta.desde}&hasta=${consulta.hasta}` : '';
 
@@ -52,6 +56,7 @@ function MovimientosFlujo() {
       <MovimientosLista
         ventas={ventas}
         caja={caja}
+        pagos={cobros}
         loading={loading}
         vacio={consulta ? 'No hay entradas ni salidas en estas fechas.' : 'No hay entradas ni salidas.'}
       />

@@ -189,6 +189,47 @@ const SCHEMA = [
     "entidadId" TEXT NOT NULL DEFAULT '',
     detalle TEXT NOT NULL DEFAULT ''
   )`,
+  `CREATE TABLE IF NOT EXISTS pasarelas (
+    id TEXT PRIMARY KEY,
+    "cuentaId" TEXT NOT NULL DEFAULT '',
+    proveedor TEXT NOT NULL,
+    modo TEXT NOT NULL DEFAULT 'manual',
+    activo INTEGER NOT NULL DEFAULT 0,
+    "shopId" TEXT NOT NULL DEFAULT '',
+    "publicKey" TEXT NOT NULL DEFAULT '',
+    "secretCipher" TEXT NOT NULL DEFAULT '',
+    "comisionPct" DOUBLE PRECISION NOT NULL DEFAULT 0,
+    "cuentaBanco" TEXT NOT NULL DEFAULT '',
+    "webhookToken" TEXT NOT NULL DEFAULT '',
+    "llaveRsa" TEXT NOT NULL DEFAULT ''
+  )`,
+  `CREATE TABLE IF NOT EXISTS pagos (
+    id TEXT PRIMARY KEY,
+    "cuentaId" TEXT NOT NULL DEFAULT '',
+    "ventaId" TEXT NOT NULL DEFAULT '',
+    proveedor TEXT NOT NULL,
+    "referenciaExterna" TEXT NOT NULL,
+    estado TEXT NOT NULL DEFAULT 'pending',
+    "montoBruto" DOUBLE PRECISION NOT NULL DEFAULT 0,
+    "comisionPct" DOUBLE PRECISION NOT NULL DEFAULT 0,
+    "comisionMonto" DOUBLE PRECISION NOT NULL DEFAULT 0,
+    "montoNeto" DOUBLE PRECISION NOT NULL DEFAULT 0,
+    modo TEXT NOT NULL DEFAULT 'manual',
+    "createdAt" TEXT NOT NULL,
+    "updatedAt" TEXT NOT NULL DEFAULT '',
+    "urlPago" TEXT NOT NULL DEFAULT '',
+    "cobroToken" TEXT NOT NULL DEFAULT '',
+    "checkoutJson" TEXT NOT NULL DEFAULT ''
+  )`,
+  `CREATE TABLE IF NOT EXISTS pagos_eventos (
+    id TEXT PRIMARY KEY,
+    "cuentaId" TEXT NOT NULL DEFAULT '',
+    proveedor TEXT NOT NULL,
+    "eventId" TEXT NOT NULL,
+    "pagoId" TEXT NOT NULL DEFAULT '',
+    estado TEXT NOT NULL DEFAULT '',
+    "createdAt" TEXT NOT NULL
+  )`,
 ];
 
 const TENANT_TABLES = [
@@ -211,6 +252,9 @@ const TENANT_TABLES = [
   'etiquetas',
   'movimientos_inventario',
   'auditoria',
+  'pasarelas',
+  'pagos',
+  'pagos_eventos',
 ] as const;
 
 let pool: Pool | null = null;
@@ -265,6 +309,9 @@ export async function ensureSchema() {
           `ALTER TABLE productos ADD COLUMN IF NOT EXISTS "stockAlmacen" DOUBLE PRECISION NOT NULL DEFAULT 0`
         );
         await client.query(
+          `ALTER TABLE productos ADD COLUMN IF NOT EXISTS barcode TEXT NOT NULL DEFAULT ''`
+        );
+        await client.query(
           `ALTER TABLE ventas ADD COLUMN IF NOT EXISTS ubicacion TEXT NOT NULL DEFAULT 'Tienda'`
         );
         await client.query(
@@ -272,6 +319,27 @@ export async function ensureSchema() {
         );
         await client.query(
           `CREATE INDEX IF NOT EXISTS auditoria_cuenta_created ON auditoria ("cuentaId", "createdAt")`
+        );
+        await client.query(
+          `ALTER TABLE pasarelas ADD COLUMN IF NOT EXISTS "webhookToken" TEXT NOT NULL DEFAULT ''`
+        );
+        await client.query(
+          `ALTER TABLE pasarelas ADD COLUMN IF NOT EXISTS "llaveRsa" TEXT NOT NULL DEFAULT ''`
+        );
+        await client.query(`ALTER TABLE pagos ADD COLUMN IF NOT EXISTS "urlPago" TEXT NOT NULL DEFAULT ''`);
+        await client.query(`ALTER TABLE pagos ADD COLUMN IF NOT EXISTS "cobroToken" TEXT NOT NULL DEFAULT ''`);
+        await client.query(`ALTER TABLE pagos ADD COLUMN IF NOT EXISTS "checkoutJson" TEXT NOT NULL DEFAULT ''`);
+        await client.query(
+          `CREATE UNIQUE INDEX IF NOT EXISTS pagos_cobro_token ON pagos ("cobroToken") WHERE "cobroToken" <> ''`
+        );
+        await client.query(
+          `CREATE UNIQUE INDEX IF NOT EXISTS pasarelas_webhook_token ON pasarelas ("webhookToken") WHERE "webhookToken" <> ''`
+        );
+        await client.query(
+          `CREATE UNIQUE INDEX IF NOT EXISTS pagos_cuenta_ref ON pagos ("cuentaId", proveedor, "referenciaExterna")`
+        );
+        await client.query(
+          `CREATE INDEX IF NOT EXISTS pagos_cuenta_created ON pagos ("cuentaId", "createdAt")`
         );
         await client.query(
           `INSERT INTO cuentas (id, correo, clave, nombre, ruc, whatsapp, yape, "createdAt")

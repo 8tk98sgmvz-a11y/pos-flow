@@ -13,13 +13,13 @@ export function CuentasSegmento({
 }) {
   return (
     <GlassPillGroup
-      label="Tipo de cuenta"
+      label="Cartera"
       className="w-full justify-center"
       value={tab}
       onChange={onTab}
       options={[
-        { id: 'cobrar', label: 'Por cobrar' },
-        { id: 'pagar', label: 'Por pagar' },
+        { id: 'cobrar', label: 'Fiados por cobrar' },
+        { id: 'pagar', label: 'Deudas a proveedores' },
       ]}
     />
   );

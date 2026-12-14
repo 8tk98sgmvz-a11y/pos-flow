@@ -28,7 +28,7 @@ export function CuentasVista() {
   const abrirNueva = () => setNueva(true);
 
   return (
-    <AppShell title="Cuentas" action={<CuentasMas onClick={abrirNueva} />}>
+    <AppShell title="Clientes" action={<CuentasMas onClick={abrirNueva} />}>
       <div className="mx-auto flex w-full max-w-2xl flex-col">
         <CuentasSegmento tab={tab} onTab={setTab} />
         <div className="mt-2.5">

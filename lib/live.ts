@@ -1,8 +1,11 @@
+import { bustCache } from '@/lib/fetch-cache';
+
 const KEY = '__retailos_ping';
 const EVENT = 'retailos-live';
 
 export function pingLive() {
   if (typeof window === 'undefined') return;
+  bustCache();
   try {
     localStorage.setItem(KEY, String(Date.now()));
   } catch {
@@ -11,16 +14,22 @@ export function pingLive() {
   window.dispatchEvent(new Event(EVENT));
 }
 
-export function onLive(cb: () => void) {
+/** Suscripción con debounce: evita tormentas de refetch al navegar/cobrar. */
+export function onLive(cb: () => void, debounceMs = 160) {
   if (typeof window === 'undefined') return () => {};
-  const wrap = () => cb();
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === KEY) cb();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const run = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => cb(), debounceMs);
   };
-  window.addEventListener(EVENT, wrap);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === KEY) run();
+  };
+  window.addEventListener(EVENT, run);
   window.addEventListener('storage', onStorage);
   return () => {
-    window.removeEventListener(EVENT, wrap);
+    clearTimeout(timer);
+    window.removeEventListener(EVENT, run);
     window.removeEventListener('storage', onStorage);
   };
 }

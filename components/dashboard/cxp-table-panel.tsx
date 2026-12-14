@@ -82,7 +82,7 @@ export function CxpTablePanel({
         </CxpVencimientos>
 
         <CxpAlerts
-          title={`Tienes S/ ${fmt(total)} por pagar`}
+          title={`Debes S/ ${fmt(total)} a proveedores`}
           detail={`${abiertas.length} facturas abiertas`}
         />
       </div>

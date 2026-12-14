@@ -24,6 +24,8 @@ export function CentroControl() {
           entradas={data.entradasHoy}
           salidas={data.salidasHoy}
           saldo={data.saldoDisponible}
+          cxcTotal={data.cxcTotal}
+          cxcN={data.cxcN}
         />
       </div>
     </DashboardShell>

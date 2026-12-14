@@ -1,4 +1,4 @@
-import { apiSend } from '@/lib/live';
+import { crearTransferencia as crearTx, listarTransferencias as listarTx } from '@/lib/services/inventario';
 
 export type Transferencia = {
   id: string;
@@ -13,14 +13,8 @@ export type Transferencia = {
 };
 
 export async function listarTransferencias(): Promise<Transferencia[]> {
-  try {
-    const res = await fetch('/api/transferencias', { cache: 'no-store' });
-    if (!res.ok) return [];
-    const data = await res.json();
-    return Array.isArray(data) ? data : [];
-  } catch {
-    return [];
-  }
+  const rows = await listarTx();
+  return rows as Transferencia[];
 }
 
 export async function crearTransferencia(input: {
@@ -31,10 +25,5 @@ export async function crearTransferencia(input: {
   cantidad?: number;
   nota?: string;
 }): Promise<Transferencia> {
-  const res = await apiSend('/api/transferencias', 'POST', input);
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(data.error || 'No se pudo registrar');
-  }
-  return (await res.json()) as Transferencia;
+  return (await crearTx(input)) as Transferencia;
 }

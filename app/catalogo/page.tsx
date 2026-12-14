@@ -46,13 +46,8 @@ export default function CatalogoMobile() {
       }
     };
 
-    cargar();
-    const stop = onLive(() => void cargar());
-    const id = setInterval(cargar, 2000);
-    return () => {
-      stop();
-      clearInterval(id);
-    };
+    void cargar();
+    return onLive(() => void cargar());
   }, []);
 
   const pedir = (prod: Product, e: React.MouseEvent<HTMLAnchorElement>) => {

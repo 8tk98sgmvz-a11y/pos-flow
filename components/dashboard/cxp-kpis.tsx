@@ -23,7 +23,7 @@ export function CxpKpis({
       <CxpStatCard
         icon={<CxpWalletIcon />}
         iconBg="bg-[#1E3A8A]"
-        title="Total por pagar"
+        title="Total deudas a proveedores"
         value={`S/ ${fmt(total)}`}
       />
       <CxpStatCard

@@ -8,6 +8,7 @@ export type ProductoPos = {
   stockTienda?: number;
   stockAlmacen?: number;
   sku: string;
+  barcode?: string;
   imagen: string;
 };
 

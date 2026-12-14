@@ -26,13 +26,8 @@ export default function InteligenciaPage() {
       const data = await calcularAlertas();
       setAlertas(Array.isArray(data) ? data : []);
     };
-    tick();
-    const stop = onLive(() => void tick());
-    const id = setInterval(tick, 2000);
-    return () => {
-      stop();
-      clearInterval(id);
-    };
+    void tick();
+    return onLive(() => void tick());
   }, []);
 
   return (
@@ -49,7 +44,7 @@ export default function InteligenciaPage() {
               Sin alertas
             </Text>
             <Text variant="caption" className="mt-ds-1">
-              Por cobrar, deudas y caja están en cero.
+              Fiados, deudas a proveedores y caja están en cero.
             </Text>
           </Card>
         )}

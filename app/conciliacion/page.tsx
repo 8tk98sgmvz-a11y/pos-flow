@@ -69,7 +69,7 @@ const menu = [
   { name: 'Resumen', href: '/', icon: <Icon.Home /> },
   { name: 'Arqueo', href: '/arqueo', icon: <Icon.Flow /> },
   { name: 'Fiados', href: '/cuentas-por-cobrar', icon: <Icon.Users /> },
-  { name: 'Por pagar', href: '/cuentas-por-pagar', icon: <Icon.Pay /> },
+  { name: 'Deudas a proveedores', href: '/cuentas-por-pagar', icon: <Icon.Pay /> },
 ];
 
 function soles(n: number) {

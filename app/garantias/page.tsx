@@ -22,10 +22,7 @@ export default function GarantiasPage() {
   const [exacta, setExacta] = useState<Garantia | null>(null);
 
   useEffect(() => {
-    const tick = async () => setRows(await listarGarantias());
-    void tick();
-    const id = setInterval(() => void tick(), 2000);
-    return () => clearInterval(id);
+    void listarGarantias().then(setRows);
   }, []);
 
   useEffect(() => {

@@ -75,7 +75,7 @@ export function CxcTablePanel({
 
       <CxcAlerts
         empty={total === 0}
-        title={`Tienes S/ ${fmt(total)} por cobrar`}
+        title={`Te deben S/ ${fmt(total)} en fiados`}
         detail={`${abiertasN} fiados abiertos desde el POS.`}
       />
     </div>

@@ -1,22 +1,24 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { DRAWER_MAIN, drawerActivo, filtrarDrawer, type DrawerNode } from '@/lib/shell/drawer-menu';
 
 function RowLink({
   item,
   path,
+  search,
   onNavigate,
   nested,
 }: {
   item: { id: string; label: string; href?: string; match?: string[] };
   path: string;
+  search: string;
   onNavigate: () => void;
   nested?: boolean;
 }) {
-  const activo = drawerActivo(path, item);
+  const activo = drawerActivo(path, item, search);
   const base = nested ? 'pl-8' : 'px-3';
 
   if (!item.href) return null;
@@ -40,16 +42,18 @@ function RowLink({
 function ProductosBlock({
   node,
   path,
+  search,
   onNavigate,
   forceOpen,
 }: {
   node: DrawerNode;
   path: string;
+  search: string;
   onNavigate: () => void;
   forceOpen?: boolean;
 }) {
   const kids = (node.children || []).filter((c) => c.href);
-  const hijoActivo = kids.some((c) => drawerActivo(path, c));
+  const hijoActivo = kids.some((c) => drawerActivo(path, c, search));
   const [abierto, setAbierto] = useState(hijoActivo || !!forceOpen);
 
   useEffect(() => {
@@ -74,7 +78,7 @@ function ProductosBlock({
       {abierto ? (
         <div className="mb-1 ml-3 space-y-0.5 border-l border-white/10">
           {kids.map((c) => (
-            <RowLink key={c.id} item={c} path={path} onNavigate={onNavigate} nested />
+            <RowLink key={c.id} item={c} path={path} search={search} onNavigate={onNavigate} nested />
           ))}
         </div>
       ) : null}
@@ -84,6 +88,7 @@ function ProductosBlock({
 
 export function DrawerLinks({ q, onNavigate }: { q: string; onNavigate: () => void }) {
   const path = usePathname();
+  const search = useSearchParams().toString();
   const nodes = filtrarDrawer(DRAWER_MAIN, q).map((n) =>
     n.children ? { ...n, children: n.children.filter((c) => c.href) } : n
   );
@@ -97,11 +102,12 @@ export function DrawerLinks({ q, onNavigate }: { q: string; onNavigate: () => vo
             key={n.id}
             node={n}
             path={path}
+            search={search}
             onNavigate={onNavigate}
             forceOpen={buscando}
           />
         ) : n.href ? (
-          <RowLink key={n.id} item={n} path={path} onNavigate={onNavigate} />
+          <RowLink key={n.id} item={n} path={path} search={search} onNavigate={onNavigate} />
         ) : null
       )}
       {!nodes.some((n) => n.href || n.children?.some((c) => c.href)) ? (

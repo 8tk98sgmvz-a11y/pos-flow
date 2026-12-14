@@ -1,14 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { FlujoShell } from '@/components/dashboard/flujo-shell';
+import { FastBackLink } from '@/components/shell/FastBackLink';
 import { Badge, Card, Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow, Text } from '@/components/ui';
 import { listarProductosFinanza, type ProductoFinanza } from '@/lib/finanzas/productos';
-import { resumenPnl, soles, type ResumenPnl } from '@/lib/pnl';
+import { readPnlCache, resumenPnl, soles, type ResumenPnl } from '@/lib/pnl';
 
 export default function MargenFinanzasPage() {
-  const [pnl, setPnl] = useState<ResumenPnl | null>(null);
+  const [pnl, setPnl] = useState<ResumenPnl | null>(() => readPnlCache());
   const [productos, setProductos] = useState<ProductoFinanza[]>([]);
   const [listo, setListo] = useState(false);
 
@@ -27,9 +27,9 @@ export default function MargenFinanzasPage() {
 
   return (
     <FlujoShell>
-      <Link href="/flujo-de-caja/finanzas" className="text-caption text-primary">
-        Finanzas
-      </Link>
+      <FastBackLink href="/flujo-de-caja/finanzas" className="text-caption text-primary">
+        ← Finanzas
+      </FastBackLink>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-ds-3 max-w-xl mt-ds-4 mb-ds-4">
         <Card className="p-ds-5">
           <Text variant="caption">Margen del negocio</Text>

@@ -34,8 +34,8 @@ function UserIcon() {
   );
 }
 
-/** Isla inferior exclusiva App. No se muestra en PC. */
-export function AppDock() {
+/** Barra inferior de la app (pestañas). No se muestra en PC. */
+export function AppTabBar() {
   const path = usePathname();
   const [menuAbierto, setMenuAbierto] = useState(false);
 
@@ -56,7 +56,7 @@ export function AppDock() {
     <nav
       data-shell="app"
       aria-label="Principal móvil"
-      className="app-shell-dock nav-dock fixed inset-x-0 bottom-0 z-50 flex justify-center px-3 pb-[max(0.55rem,env(safe-area-inset-bottom))] md:hidden"
+      className="app-shell-dock nav-dock fixed inset-x-0 bottom-0 z-50 flex justify-center px-3 pb-[max(0.55rem,env(safe-area-inset-bottom))]"
     >
       <div className="nav-dock-inner flex w-full max-w-md items-center gap-2">
         <button type="button" aria-label="Buscar" onClick={() => openSearch()} className="nav-dock-circle shrink-0">
@@ -109,3 +109,6 @@ export function AppDock() {
     </nav>
   );
 }
+
+/** Mismo componente: el dock y la tab bar son una sola pieza. */
+export const AppDock = AppTabBar;

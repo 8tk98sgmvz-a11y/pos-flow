@@ -42,6 +42,7 @@ export async function cargarProductos(): Promise<ProductoPos[]> {
         stock: stockTienda,
         stockTienda,
         stockAlmacen,
+        barcode: String(p.barcode || ''),
       };
     });
   } catch {

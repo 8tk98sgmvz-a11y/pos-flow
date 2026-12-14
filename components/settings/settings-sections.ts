@@ -1,90 +1,44 @@
-export const SETTINGS_SECTIONS = [
-  {
-    id: 'negocio',
-    label: 'Negocio',
-    ayuda: 'Nombre, RUC y WhatsApp',
-    grupo: 'Negocio',
-  },
-  {
-    id: 'cuentas',
-    label: 'Cuentas de cobro',
-    ayuda: 'Yape, Plin, Efectivo y Banco',
-    grupo: 'Negocio',
-  },
-  {
-    id: 'equipo',
-    label: 'Equipo',
-    ayuda: 'Accesos y roles de la tienda',
-    grupo: 'Negocio',
-  },
-  {
-    id: 'inventario',
-    label: 'Inventario y POS',
-    ayuda: 'Lotes, venta y catálogo',
-    grupo: 'Inventario y POS',
-  },
-  {
-    id: 'pasarelas',
-    label: 'Pasarelas',
-    ayuda: 'Izipay y comisión tarjeta',
-    grupo: 'Inventario y POS',
-  },
-  {
-    id: 'etiquetas',
-    label: 'Etiquetas',
-    ayuda: 'Organiza pedidos y productos',
-    grupo: 'Ventas',
-  },
-  {
-    id: 'mercados',
-    label: 'Mercados',
-    ayuda: 'Canales y regiones de venta',
-    grupo: 'Ventas',
-  },
-  {
-    id: 'notificaciones',
-    label: 'Notificaciones',
-    ayuda: 'Avisos de pedidos y caja',
-    grupo: 'Ventas',
-  },
-  {
-    id: 'caja',
-    label: 'Caja y cuadre',
-    ayuda: 'Arqueo, efectivo y digital',
-    grupo: 'Caja y cuadre',
-  },
-  {
-    id: 'finanzas',
-    label: 'Finanzas',
-    ayuda: 'Flujo real y margen',
-    grupo: 'Caja y cuadre',
-  },
-  {
-    id: 'facturacion',
-    label: 'Facturación',
-    ayuda: 'Datos fiscales del negocio',
-    grupo: 'Caja y cuadre',
-  },
-  {
-    id: 'apariencia',
-    label: 'Preferencias',
-    ayuda: 'Cristal, sonido y contraste',
-    grupo: 'Preferencias',
-  },
-  {
-    id: 'cuenta',
-    label: 'Cuenta y sesión',
-    ayuda: 'Correo y cierre de sesión',
-    grupo: 'Preferencias',
-  },
-] as const;
+import { ADMIN_AJUSTES_LINKS } from '@/lib/shell/admin-nav';
 
-export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]['id'];
+/**
+ * Ajustes = solo configuración del sistema (estilo Shopify Admin → Settings).
+ * Las rutas salen de admin-nav para que menú, buscador y ?seccion coincidan.
+ */
 
-export const SETTINGS_GRUPOS = [
-  'Negocio',
-  'Inventario y POS',
-  'Ventas',
-  'Caja y cuadre',
-  'Preferencias',
-] as const;
+const META: Record<
+  (typeof ADMIN_AJUSTES_LINKS)[number]['id'],
+  { ayuda: string; grupo: 'Negocio' | 'Preferencias' }
+> = {
+  negocio: { ayuda: 'Nombre, RUC, WhatsApp y datos fiscales', grupo: 'Negocio' },
+  cuentas: { ayuda: 'Efectivo, Yape, Plin y Banco', grupo: 'Negocio' },
+  pasarelas: { ayuda: 'Izipay, Culqi o POS físico', grupo: 'Negocio' },
+  equipo: { ayuda: 'Accesos de la tienda', grupo: 'Negocio' },
+  ubicaciones: { ayuda: 'Tienda y almacén activos', grupo: 'Negocio' },
+  caja: { ayuda: 'Cómo se cuenta el efectivo al cerrar', grupo: 'Preferencias' },
+  apariencia: { ayuda: 'Cristal, sonido y contraste', grupo: 'Preferencias' },
+  cuenta: { ayuda: 'Correo y cierre de sesión', grupo: 'Preferencias' },
+};
+
+export const SETTINGS_SECTIONS = ADMIN_AJUSTES_LINKS.map((l) => ({
+  id: l.id,
+  label: l.label,
+  href: l.href,
+  ayuda: META[l.id].ayuda,
+  grupo: META[l.id].grupo,
+}));
+
+export type SettingsSectionId = (typeof ADMIN_AJUSTES_LINKS)[number]['id'];
+
+export const SETTINGS_GRUPOS = ['Negocio', 'Preferencias'] as const;
+
+/** Ids viejos del menú anterior, para que el query no se pierda. */
+const ALIAS: Record<string, SettingsSectionId> = {
+  cuadre: 'caja',
+  pasarela: 'pasarelas',
+};
+
+export function resolverSeccion(raw: string | null): SettingsSectionId | null {
+  if (!raw) return null;
+  if (ADMIN_AJUSTES_LINKS.some((s) => s.id === raw)) return raw as SettingsSectionId;
+  return ALIAS[raw] ?? null;
+}

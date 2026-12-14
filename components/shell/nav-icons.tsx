@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { Icons } from '@/components/dashboard/icons';
+import type { AdminIcon } from '@/lib/shell/admin-nav';
 
-const MAP = {
+const MAP: Record<AdminIcon, ReactNode> = {
   home: <Icons.Home />,
   pos: <Icons.Monitor />,
   productos: <Icons.Hash />,
@@ -9,11 +10,11 @@ const MAP = {
   pedidos: <Icons.Store />,
   arqueo: <Icons.Eye />,
   cuentas: <Icons.Book />,
-  reportes: <Icons.TrendingUp />,
+  finanzas: <Icons.TrendingUp />,
   ajustes: <Icons.Gear />,
-} as const;
+};
 
-export type NavIconId = keyof typeof MAP;
+export type NavIconId = AdminIcon;
 
 export function navIcon(id: NavIconId): ReactNode {
   return MAP[id];

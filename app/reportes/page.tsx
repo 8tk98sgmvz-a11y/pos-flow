@@ -32,12 +32,7 @@ export default function ReportesPage() {
         .catch(() => setLoading(false));
     };
     load();
-    const stop = onLive(load);
-    const id = setInterval(load, 2000);
-    return () => {
-      stop();
-      clearInterval(id);
-    };
+    return onLive(load);
   }, []);
 
   return (

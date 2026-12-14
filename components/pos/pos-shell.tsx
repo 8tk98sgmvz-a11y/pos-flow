@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { AppShell } from '@/components/dashboard/dashboard-shell';
+import { PosWorldShell } from '@/components/shell/pos/PosWorldShell';
 import { PosToast } from './pos-toast';
 
+/** Mundo POS (Shopify POS) — separado del shell Admin. */
 export function PosShell({
   toast,
   action,
@@ -12,9 +13,8 @@ export function PosShell({
   children: ReactNode;
 }) {
   return (
-    <AppShell title="POS" action={action}>
-      <PosToast message={toast} />
+    <PosWorldShell action={action} toast={<PosToast message={toast} />}>
       {children}
-    </AppShell>
+    </PosWorldShell>
   );
 }

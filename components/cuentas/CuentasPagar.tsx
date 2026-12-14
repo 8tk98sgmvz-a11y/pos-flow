@@ -25,7 +25,7 @@ export function CuentasPagar({ onNueva }: { onNueva: () => void }) {
       <CuentasPanel
         total={`S/ ${fmtCxp(total)}`}
         meta={`${filtradas.length} pendientes · S/ ${fmtCxp(vencido)} vencido`}
-        vacio="Nada por pagar."
+        vacio="Sin deudas a proveedores."
         empty={!filtradas.length}
         onNueva={onNueva}
       >

@@ -58,7 +58,8 @@ export function cuadrarVentas(
     digital: 0,
   };
   for (const v of ventas) {
-    if (String(v.estado || '').toUpperCase() === 'ANULADA') continue;
+    const estado = String(v.estado || '').toUpperCase();
+    if (estado === 'ANULADA' || estado === 'ESPERA_PAGO') continue;
     const monto = money(Number(v.montoTotal || 0));
     cuadre.movimientos += 1;
     if (esFiado(v.canal)) {

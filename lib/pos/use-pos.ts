@@ -6,6 +6,15 @@ import { anotarPendiente, quitarPendiente } from '@/lib/optimistic';
 import { isolateAsync } from '@/lib/isolate';
 import { sonarCobro } from '@/lib/sonido';
 import { runAfterSale } from '@/lib/pos-after-sale';
+import {
+  calcularLiquidacion,
+  cancelarIntento,
+  consultarIntento,
+  crearIntentoCobro,
+  listarPasarelas,
+  type IntentoCobro,
+  type PasarelaPublica,
+} from '@/lib/services/pagos';
 import { registrarVenta } from '@/lib/services/venta';
 import { metodoPorTecla, teclaEnCampo } from './atajos';
 import { toCanal, pideNombre } from './canal';
@@ -39,6 +48,10 @@ export function usePos() {
   const [searchTerm, setSearchTerm] = useState('');
   const [recibido, setRecibido] = useState('');
   const [toast, setToast] = useState('');
+  const [pasarela, setPasarela] = useState<PasarelaPublica | null>(null);
+  const [link, setLink] = useState<IntentoCobro | null>(null);
+  const [generandoLink, setGenerandoLink] = useState(false);
+  const linkListo = useRef('');
   const [ventasHoy, setVentasHoy] = useState<VentaHoy[]>([]);
   const [detalle, setDetalle] = useState<VentaHoy | null>(null);
 
@@ -65,8 +78,14 @@ export function usePos() {
   };
 
   useEffect(() => {
+    const cargarPasarela = () => {
+      void listarPasarelas().then((filas) => {
+        setPasarela(filas.find((p) => p.activo) ?? filas.find((p) => p.proveedor === 'manual') ?? null);
+      });
+    };
     void recargar();
     void recargarVentas();
+    cargarPasarela();
     const vis = () => {
       if (document.visibilityState === 'visible') {
         void recargar();
@@ -77,6 +96,7 @@ export function usePos() {
     const stop = onLive(() => {
       void recargar();
       void recargarVentas();
+      cargarPasarela();
     });
     return () => {
       document.removeEventListener('visibilitychange', vis);
@@ -102,7 +122,51 @@ export function usePos() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const cobraConLink =
+    metodoPago === 'Tarjeta' &&
+    !!pasarela &&
+    pasarela.proveedor !== 'manual' &&
+    (pasarela.modo === 'sandbox' || pasarela.modo === 'produccion');
+
+  useEffect(() => {
+    if (!link || (link.estado !== 'pending' && link.estado !== 'authorized')) return;
+    const timer = setInterval(() => {
+      void consultarIntento(link.pagoId)
+        .then((actual) => {
+          setLink((prev) => (prev && prev.pagoId === actual.pagoId ? { ...prev, ...actual, qr: prev.qr } : prev));
+        })
+        .catch(() => undefined);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [link]);
+
+  useEffect(() => {
+    if (!link || (link.estado !== 'paid' && link.estado !== 'settled')) return;
+    if (linkListo.current === link.pagoId) return;
+    linkListo.current = link.pagoId;
+    const items = carrito;
+    const snap: TicketSnap = {
+      items: items.map((i) => ({ nombre: i.nombre, quantity: i.quantity, precio: i.precio })),
+      total: link.montoBruto,
+      canal: 'Tarjeta',
+      recibido: link.montoBruto,
+      vuelto: 0,
+    };
+    lastTicket.current = snap;
+    setCarrito([]);
+    setRecibido('');
+    sonarCobro();
+    setToast(`Pagado S/ ${link.montoBruto.toFixed(2)} · neto S/ ${link.montoNeto.toFixed(2)}`);
+    void recargar();
+    void recargarVentas();
+    pingLive();
+  }, [link, carrito]);
+
   const total = totalCarrito(carrito);
+  const desglose = useMemo(() => {
+    if (metodoPago !== 'Tarjeta' || !pasarela) return null;
+    return { nombre: pasarela.nombre, modo: pasarela.modo, ...calcularLiquidacion(total, pasarela.comisionPct) };
+  }, [metodoPago, pasarela, total]);
   const costoTotal = costoCarrito(carrito);
   const rec = recibidoDe(metodoPago, recibido, total);
   const vuelto = vueltoDe(rec, total);
@@ -222,9 +286,44 @@ export function usePos() {
     void guardarProducto(row).then(() => pingLive());
   };
 
+  const cerrarLink = async () => {
+    if (!link) return;
+    const actual = link;
+    setLink(null);
+    if (actual.estado === 'pending' || actual.estado === 'authorized') {
+      try {
+        await cancelarIntento(actual.pagoId);
+      } catch (e) {
+        setLink(actual);
+        setToast(e instanceof Error ? e.message : 'No se pudo cancelar');
+      }
+    }
+  };
+
   const cobrar = async () => {
     if (busy.current || carrito.length === 0) {
       if (carrito.length === 0) setToast('Carrito vacío');
+      return;
+    }
+    if (cobraConLink) {
+      if (carrito.some((i) => String(i.id).startsWith('rapida-'))) {
+        setToast('El link cobra productos del catálogo');
+        return;
+      }
+      busy.current = true;
+      setGenerandoLink(true);
+      try {
+        const intento = await crearIntentoCobro({
+          ubicacion,
+          items: carrito.map((i) => ({ productoId: i.id, quantity: i.quantity })),
+        });
+        setLink(intento);
+      } catch (e) {
+        setToast(e instanceof Error ? e.message : 'No se pudo crear el link');
+      } finally {
+        busy.current = false;
+        setGenerandoLink(false);
+      }
       return;
     }
     if (metodoPago === 'Efectivo' && rec + 0.001 < total) {
@@ -261,7 +360,7 @@ export function usePos() {
     setToast(`Cobrado S/ ${total.toFixed(2)}`);
 
     try {
-      await registrarVenta({
+      const venta = await registrarVenta({
         id: ventaId,
         createdAt,
         canal,
@@ -272,6 +371,9 @@ export function usePos() {
         cliente,
         ubicacion,
       });
+      if (venta?.pago) {
+        setToast(`Cobrado S/ ${Number(venta.pago.montoBruto).toFixed(2)} · neto S/ ${Number(venta.pago.montoNeto).toFixed(2)}`);
+      }
       quitarPendiente(ventaId);
       runAfterSale(items.filter((i) => !String(i.id).startsWith('rapida-')));
       void recargarVentas();
@@ -386,6 +488,11 @@ export function usePos() {
     rec,
     vuelto,
     cobrar,
+    textoCobrar: generandoLink ? 'Generando link…' : cobraConLink ? 'Cobrar con link / QR' : 'Cobrar',
+    cobraConLink,
+    link,
+    cerrarLink,
+    desglose,
     showReprint: !!lastTicket.current,
     reprint: () => lastTicket.current && imprimirTicket(lastTicket.current),
     isModalOpen,

@@ -32,6 +32,8 @@ export function FlujoVista() {
     filtradas,
     cajaFiltrada,
     totales,
+    pasarelas,
+    pagosFiltrados,
     subtitulo,
   } = useFlujo();
   const [mov, setMov] = useState(false);
@@ -69,12 +71,15 @@ export function FlujoVista() {
       )}
 
       <FlujoTotales
-        entradas={totales.entradas}
+        enCaja={pasarelas.enCaja}
         cobradas={totales.cobradas}
+        porLiquidarNeto={pasarelas.porLiquidarNeto}
+        porLiquidarBruto={pasarelas.porLiquidarBruto}
+        comisiones={pasarelas.comisiones}
         fiadosMonto={totales.fiadosMonto}
         fiadosN={totales.fiadosN}
       />
-      <FlujoMovimientos filas={filtradas} caja={cajaFiltrada} loading={loading} />
+      <FlujoMovimientos filas={filtradas} caja={cajaFiltrada} pagos={pagosFiltrados} loading={loading} />
       {mov ? (
         <MovimientoSheet
           onCerrar={() => setMov(false)}

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CanalGasto } from '@/lib/caja';
 import { bolsilloOk } from '@/lib/flujo/bolsillos';
 import { fmtDecimales, parseMontoInput } from '@/lib/flujo/monto-fmt';
-import { registrarMovimiento } from '@/lib/flujo/movimiento';
+import { registrarMovimientoCaja } from '@/lib/services/caja';
 import { TIPOS_MOV, tipoANaturaleza, type TipoMovUi } from '@/lib/flujo/naturaleza';
 import { leerUltimoBolsillo } from '@/lib/flujo/preferencias';
 import { sonarCobro } from '@/lib/sonido';
@@ -33,7 +33,7 @@ export function MovimientoForm({ onListo }: { onListo: () => void }) {
     const valor = parseMontoInput(monto);
     if (valor <= 0) return;
     setBusy(true);
-    const ok = await registrarMovimiento({
+    const ok = await registrarMovimientoCaja({
       naturaleza: nat,
       monto: valor,
       bolsillo: bolsilloOk(cuenta),

@@ -1,30 +1,37 @@
-/** Rutas del dock y coincidencia activa (isla). */
+/** Coincidencia de ruta activa (Admin + POS). */
 
 export function rutaActiva(path: string, href: string) {
-  if (href === '/') return path === '/';
-  if (href === '/pos') {
+  const base = href.split('?')[0];
+  if (base === '/') return path === '/';
+  if (base === '/pos') return path === '/pos' || path.startsWith('/pos/');
+  if (base === '/pedidos') return path === '/pedidos' || path.startsWith('/pedidos/');
+  if (base === '/productos') {
     return (
-      path === '/pos' ||
-      path.startsWith('/pos/') ||
-      path === '/pedidos' ||
-      path.startsWith('/pedidos/')
-    );
-  }
-  if (href === '/pedidos') {
-    return path === '/pedidos' || path.startsWith('/pedidos/') || path === '/pos' || path.startsWith('/pos/');
-  }
-  if (href === '/serie') {
-    return (
+      path === '/productos' ||
+      path.startsWith('/productos/') ||
       path === '/serie' ||
       path.startsWith('/serie/') ||
       path.startsWith('/escanear-inventario') ||
-      path === '/transferencias'
+      path === '/transferencias' ||
+      path === '/tarjetas-regalo' ||
+      path === '/descuentos' ||
+      path === '/etiquetas'
     );
   }
-  if (href === '/flujo-de-caja') {
+  if (base === '/cuentas') {
+    return path === '/cuentas' || path.startsWith('/cuentas') || path.startsWith('/cuentas-por-');
+  }
+  if (base === '/flujo-de-caja/finanzas') {
+    return (
+      path.startsWith('/flujo-de-caja') ||
+      path === '/arqueo' ||
+      path === '/reportes' ||
+      path.startsWith('/reportes/')
+    );
+  }
+  if (base === '/flujo-de-caja') {
     return path === '/flujo-de-caja' || path.startsWith('/flujo-de-caja/') || path === '/arqueo';
   }
-  if (href === '/ajustes') return path === '/ajustes' || path.startsWith('/ajustes/');
-  if (href === '/etiquetas') return path === '/etiquetas' || path.startsWith('/etiquetas/');
-  return path === href || path.startsWith(`${href}/`);
+  if (base === '/ajustes') return path === '/ajustes' || path.startsWith('/ajustes/');
+  return path === base || path.startsWith(`${base}/`);
 }

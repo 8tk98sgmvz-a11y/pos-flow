@@ -1,4 +1,6 @@
-/** Cajón orden Shopify híbrido: operación física + canal digital. */
+/** Cajón App ← mismos destinos Admin (Shopify). */
+
+import { ADMIN_AJUSTES_LINKS, ADMIN_FINANZAS_LINKS, ADMIN_NAV, ADMIN_PRODUCTOS_LINKS } from './admin-nav';
 
 export type DrawerLink = {
   id: string;
@@ -12,78 +14,60 @@ export type DrawerNode = DrawerLink & {
 };
 
 export const DRAWER_MAIN: DrawerNode[] = [
-  { id: 'inicio', label: 'Inicio', href: '/' },
-  {
-    id: 'caja',
-    label: 'Flujo de Caja',
-    href: '/flujo-de-caja',
-    match: ['/flujo-de-caja', '/arqueo'],
-  },
-  {
-    id: 'finanzas',
-    label: 'Finanzas',
-    href: '/flujo-de-caja/finanzas',
-    match: ['/flujo-de-caja/finanzas'],
-  },
-  {
-    id: 'pedidos',
-    label: 'Pedidos',
-    href: '/pedidos',
-    match: ['/pedidos'],
-  },
-  {
-    id: 'pos',
-    label: 'POS',
-    href: '/pos',
-    match: ['/pos'],
-  },
+  ...ADMIN_NAV.filter((i) => !['productos', 'finanzas', 'ajustes'].includes(i.id)).map((i) => ({
+    id: i.id,
+    label: i.name,
+    href: i.href,
+    match: i.match,
+  })),
   {
     id: 'productos',
     label: 'Productos',
     children: [
-      { id: 'inventario', label: 'Inventario', href: '/serie', match: ['/serie'] },
-      {
-        id: 'ordenes-compra',
-        label: 'Órdenes de compra',
-        href: '/serie?ingreso=1',
-        match: ['/serie'],
-      },
-      { id: 'transferencias', label: 'Transferencias', href: '/transferencias' },
-      {
-        id: 'escanear',
-        label: 'Escanear inventario',
-        href: '/escanear-inventario',
-        match: ['/escanear-inventario'],
-      },
-      { id: 'tarjetas-regalo', label: 'Tarjetas de regalo', href: '/tarjetas-regalo' },
+      { id: 'productos-hub', label: 'Productos', href: '/productos' },
+      ...ADMIN_PRODUCTOS_LINKS.map((l) => ({ id: l.id, label: l.label, href: l.href })),
     ],
   },
-  { id: 'clientes', label: 'Clientes', href: '/cuentas' },
-  { id: 'descuentos', label: 'Descuentos', href: '/descuentos' },
-  { id: 'etiquetas', label: 'Etiquetas', href: '/etiquetas', match: ['/etiquetas'] },
-  { id: 'mercados', label: 'Mercados', href: '/ajustes?seccion=mercados' },
-  { id: 'pasarelas', label: 'Pasarelas', href: '/ajustes?seccion=pasarelas' },
-  { id: 'notificaciones', label: 'Notificaciones', href: '/ajustes?seccion=notificaciones' },
-  { id: 'cuentas-cobro', label: 'Cuentas', href: '/ajustes?seccion=cuentas' },
-  { id: 'ajustes', label: 'Ajustes', href: '/ajustes' },
+  {
+    id: 'finanzas',
+    label: 'Finanzas',
+    children: ADMIN_FINANZAS_LINKS.map((l) => ({ id: l.id, label: l.label, href: l.href })),
+  },
+  {
+    id: 'ajustes',
+    label: 'Ajustes',
+    children: [
+      { id: 'ajustes-home', label: 'Ajustes', href: '/ajustes' },
+      ...ADMIN_AJUSTES_LINKS.map((l) => ({ id: `ajuste-${l.id}`, label: l.label, href: l.href })),
+    ],
+  },
 ];
 
-export function drawerActivo(path: string, item: DrawerLink) {
+function queryCoincide(query: string, search: string) {
+  const want = new URLSearchParams(query);
+  const got = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+  for (const [k, v] of want.entries()) {
+    if (got.get(k) !== v) return false;
+  }
+  return true;
+}
+
+/** `search` es `useSearchParams().toString()` para distinguir ?seccion y ?tab. */
+export function drawerActivo(path: string, item: DrawerLink, search = '') {
   if (!item.href) return false;
-  const base = item.href.split('?')[0];
+  const [base, query] = item.href.split('?');
+  if (query) {
+    if (path !== base && !(base === '/cuentas' && path.startsWith('/cuentas-por-'))) return false;
+    return queryCoincide(query, search);
+  }
   if (base === '/') return path === '/';
+  if (base === '/ajustes') return path === '/ajustes' && !new URLSearchParams(search).get('seccion');
   if (item.match?.some((m) => path === m || path.startsWith(`${m}/`))) return true;
   if (base === '/cuentas') {
     return path === '/cuentas' || path.startsWith('/cuentas-por-');
   }
   if (base === '/flujo-de-caja/finanzas') {
-    return path === '/flujo-de-caja/finanzas' || path.startsWith('/flujo-de-caja/finanzas/');
-  }
-  if (base === '/flujo-de-caja') {
-    return (
-      (path === '/flujo-de-caja' || path.startsWith('/flujo-de-caja/')) &&
-      !path.startsWith('/flujo-de-caja/finanzas')
-    );
+    return path === '/flujo-de-caja/finanzas';
   }
   return path === base || path.startsWith(`${base}/`);
 }

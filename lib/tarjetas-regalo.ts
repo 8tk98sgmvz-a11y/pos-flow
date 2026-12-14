@@ -51,3 +51,21 @@ export async function buscarTarjeta(codigo: string): Promise<TarjetaRegalo | nul
     return null;
   }
 }
+
+/** Canje validado en servidor (saldo/estado). */
+export async function canjearTarjeta(input: {
+  codigo?: string;
+  id?: string;
+  monto: number;
+}): Promise<TarjetaRegalo> {
+  const res = await apiSend('/api/tarjetas-regalo', 'PATCH', {
+    id: input.id,
+    codigo: input.codigo,
+    canjear: input.monto,
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || 'No se pudo canjear');
+  }
+  return (await res.json()) as TarjetaRegalo;
+}
