@@ -1,7 +1,7 @@
 export const FORMATOS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code'] as const;
 
 type Detector = {
-  detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>>;
+  detect: (source: CanvasImageSource) => Promise<Array<{ rawValue?: string }>>;
 };
 
 type Controles = { stop: () => void };
@@ -42,8 +42,52 @@ function contraste(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.putImageData(frame, 0, 0);
 }
 
+type Caps = MediaTrackCapabilities & {
+  zoom?: { min?: number; max?: number };
+  focusMode?: string[];
+  exposureMode?: string[];
+  exposureCompensation?: { min?: number; max?: number };
+  whiteBalanceMode?: string[];
+};
+
+function capsDe(track: MediaStreamTrack | undefined) {
+  return track?.getCapabilities?.() as Caps | undefined;
+}
+
+/** Recorte del visor. 2 acerca el centro para códigos chicos sin pedir otro permiso. */
+function cuadro(video: HTMLVideoElement, acercar: number) {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  const escala = acercar >= 2 ? 0.4 : 0.72;
+  const alto = acercar >= 2 ? 0.28 : 0.46;
+  const cw = Math.max(1, Math.floor(vw * escala));
+  const ch = Math.max(1, Math.floor(vh * alto));
+  return { cw, ch, sx: Math.floor((vw - cw) / 2), sy: Math.floor((vh - ch) / 2) };
+}
+
+let lienzo: HTMLCanvasElement | null = null;
+
+function pintar(video: HTMLVideoElement, acercar: number) {
+  if (!lienzo) lienzo = document.createElement('canvas');
+  const canvas = lienzo;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx || video.readyState < 2 || video.videoWidth < 1) return null;
+  const { cw, ch, sx, sy } = cuadro(video, acercar);
+  const dw = acercar >= 2 ? 960 : 720;
+  const dh = Math.max(1, Math.round((dw * ch) / cw));
+  canvas.width = dw;
+  canvas.height = dh;
+  ctx.drawImage(video, sx, sy, cw, ch, 0, 0, dw, dh);
+  contraste(ctx, dw, dh);
+  return canvas;
+}
+
 /** Recorta el centro del video: ahí está el visor, y el brillo de alrededor no estorba. */
-async function leerConZxing(video: HTMLVideoElement, onCodigo: (codigo: string) => void): Promise<Controles> {
+async function leerConZxing(
+  video: HTMLVideoElement,
+  onCodigo: (codigo: string) => void,
+  acercar: () => number
+): Promise<Controles> {
   const { BrowserMultiFormatReader } = await import('@zxing/browser');
   const { DecodeHintType, BarcodeFormat } = await import('@zxing/library');
   const hints = new Map();
@@ -58,25 +102,12 @@ async function leerConZxing(video: HTMLVideoElement, onCodigo: (codigo: string) 
   ]);
   hints.set(DecodeHintType.TRY_HARDER, true);
   const reader = new BrowserMultiFormatReader(hints);
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   let vivo = true;
 
   const tick = () => {
     if (!vivo) return;
-    if (ctx && video.readyState >= 2 && video.videoWidth > 0) {
-      const vw = video.videoWidth;
-      const vh = video.videoHeight;
-      const cw = Math.max(1, Math.floor(vw * 0.72));
-      const ch = Math.max(1, Math.floor(vh * 0.46));
-      const sx = Math.floor((vw - cw) / 2);
-      const sy = Math.floor((vh - ch) / 2);
-      const dw = 720;
-      const dh = Math.max(1, Math.round((dw * ch) / cw));
-      if (canvas.width !== dw) canvas.width = dw;
-      if (canvas.height !== dh) canvas.height = dh;
-      ctx.drawImage(video, sx, sy, cw, ch, 0, 0, dw, dh);
-      contraste(ctx, dw, dh);
+    const canvas = pintar(video, acercar());
+    if (canvas) {
       try {
         const value = reader.decodeFromCanvas(canvas).getText()?.trim();
         if (value) onCodigo(value);
@@ -93,7 +124,8 @@ async function leerConZxing(video: HTMLVideoElement, onCodigo: (codigo: string) 
 /** Lee el video en vivo. BarcodeDetector si el navegador lo trae; si no, ZXing sobre el visor. */
 export async function leerVideo(
   video: HTMLVideoElement,
-  onCodigo: (codigo: string) => void
+  onCodigo: (codigo: string) => void,
+  acercar: () => number = () => 1
 ): Promise<Controles> {
   const nativo = soportaNativo() ? detectorNativo() : null;
   if (nativo) {
@@ -102,7 +134,8 @@ export async function leerVideo(
       if (!vivo) return;
       try {
         if (video.readyState >= 2) {
-          const codes = await nativo.detect(video);
+          const fuente = acercar() >= 2 ? pintar(video, 2) || video : video;
+          const codes = await nativo.detect(fuente);
           const value = String(codes[0]?.rawValue || '').trim();
           if (value) onCodigo(value);
         }
@@ -114,7 +147,7 @@ export async function leerVideo(
     void tick();
     return { stop: () => { vivo = false; } };
   }
-  return leerConZxing(video, onCodigo);
+  return leerConZxing(video, onCodigo, acercar);
 }
 
 export async function linterna(track: MediaStreamTrack | undefined, on: boolean) {
@@ -132,9 +165,46 @@ export function puedeLinterna(track: MediaStreamTrack | undefined) {
 
 export async function enfocarContinuo(track: MediaStreamTrack | undefined) {
   if (!track) return;
+  const caps = capsDe(track);
+  const foco = Array.isArray(caps?.focusMode) && caps.focusMode.includes('continuous');
+  const exposicion = Array.isArray(caps?.exposureMode) && caps.exposureMode.includes('continuous');
+  const balance = Array.isArray(caps?.whiteBalanceMode) && caps.whiteBalanceMode.includes('continuous');
+  const comp = caps?.exposureCompensation;
+  const brillo = comp && typeof comp === 'object' ? Math.max(Number(comp.min ?? 0), Math.min(Number(comp.max ?? 0), -0.4)) : null;
+  const avanzado: MediaTrackConstraintSet = {};
+  if (foco) (avanzado as { focusMode?: string }).focusMode = 'continuous';
+  if (exposicion) (avanzado as { exposureMode?: string }).exposureMode = 'continuous';
+  if (balance) (avanzado as { whiteBalanceMode?: string }).whiteBalanceMode = 'continuous';
+  if (brillo != null && Number.isFinite(brillo)) {
+    (avanzado as { exposureCompensation?: number }).exposureCompensation = brillo;
+  }
   try {
-    await track.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] });
+    await track.applyConstraints({
+      advanced: [{ ...avanzado, pointsOfInterest: [{ x: 0.5, y: 0.5 }] } as MediaTrackConstraintSet],
+    });
   } catch {
-    /* el teléfono no deja fijar el foco */
+    try {
+      if (Object.keys(avanzado).length) await track.applyConstraints({ advanced: [avanzado] });
+    } catch {
+      /* el teléfono no deja fijar el foco */
+    }
+  }
+}
+
+/** 2× usa el zoom del lente si el teléfono lo ofrece. Si no, el visor recorta el centro. */
+export async function aplicarZoom(track: MediaStreamTrack | undefined, nivel: 1 | 2) {
+  if (!track) return false;
+  const rango = capsDe(track)?.zoom;
+  if (!rango || typeof rango !== 'object') return false;
+  const min = Number(rango.min ?? 1);
+  const max = Number(rango.max ?? min);
+  const objetivo = nivel === 1 ? min : Math.min(max, Math.max(min * 2, Math.min(2, max)));
+  if (nivel === 2 && objetivo <= min + 0.05) return false;
+  try {
+    await track.applyConstraints({ advanced: [{ zoom: objetivo } as MediaTrackConstraintSet] });
+    await enfocarContinuo(track);
+    return nivel === 2;
+  } catch {
+    return false;
   }
 }

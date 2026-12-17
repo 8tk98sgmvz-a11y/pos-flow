@@ -10,7 +10,7 @@ import {
   vincularCodigo,
   type ProductoConteo,
 } from '@/lib/inventario/conteo';
-import { enfocarContinuo, leerVideo, linterna, puedeLinterna } from '@/lib/inventario/lector';
+import { aplicarZoom, enfocarContinuo, leerVideo, linterna, puedeLinterna } from '@/lib/inventario/lector';
 import {
   agregarAporte,
   deshacerUltimo,
@@ -57,6 +57,9 @@ export function EscanerPantalla({
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const wedgeRef = useRef<HTMLInputElement>(null);
+  const nombreRef = useRef<HTMLInputElement>(null);
+  const zoomRef = useRef<1 | 2>(1);
+  const zoomHwRef = useRef(false);
   const catalogoRef = useRef<ProductoConteo[]>([]);
   const unidadesRef = useRef<Unidad[]>([]);
   const ubicacionRef = useRef(ubicacion);
@@ -80,6 +83,9 @@ export function EscanerPantalla({
   const [formulario, setFormulario] = useState<'crear' | 'asociar' | null>(null);
   const [nombre, setNombre] = useState('');
   const [precio, setPrecio] = useState('');
+  const [stockInicial, setStockInicial] = useState('1');
+  const [zoom, setZoom] = useState<1 | 2>(1);
+  const [zoomHw, setZoomHw] = useState(false);
   const [filtro, setFiltro] = useState('');
   const [manual, setManual] = useState(false);
   const [manualCodigo, setManualCodigo] = useState('');
@@ -113,8 +119,8 @@ export function EscanerPantalla({
         const stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: 'environment' },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
           },
           audio: false,
         });
@@ -131,9 +137,16 @@ export function EscanerPantalla({
         }
         const pista = stream.getVideoTracks()[0];
         await enfocarContinuo(pista);
+        const hw = await aplicarZoom(pista, zoomRef.current);
+        zoomHwRef.current = hw;
+        setZoomHw(hw);
         setTorchOk(puedeLinterna(pista));
         setCamara('live');
-        if (video) parar = await leerVideo(video, (codigo) => encolarRef.current(codigo));
+        if (video) {
+          parar = await leerVideo(video, (codigo) => encolarRef.current(codigo), () =>
+            zoomRef.current === 2 && !zoomHwRef.current ? 2 : 1
+          );
+        }
       } catch {
         if (!cancelado) setCamara('denegada');
       }
@@ -146,6 +159,21 @@ export function EscanerPantalla({
       if (video) video.srcObject = null;
     };
   }, [intento]);
+
+  useEffect(() => {
+    zoomRef.current = zoom;
+    const pista = streamRef.current?.getVideoTracks()[0];
+    void aplicarZoom(pista, zoom).then((hw) => {
+      zoomHwRef.current = hw;
+      setZoomHw(hw);
+    });
+  }, [zoom]);
+
+  useEffect(() => {
+    if (formulario !== 'crear') return;
+    const id = window.setTimeout(() => nombreRef.current?.focus(), 40);
+    return () => window.clearTimeout(id);
+  }, [formulario]);
 
   useEffect(() => {
     if (manual || formulario) return;
@@ -383,11 +411,21 @@ export function EscanerPantalla({
     }
     setBusy(true);
     try {
-      const producto = await crearConCodigo(desconocido, nombre, Number(precio || 0), ubicacion);
+      const escrito = String(stockInicial).trim().replace(',', '.');
+      const leido = Number(escrito);
+      const qty = escrito === '' || !Number.isFinite(leido) ? 1 : Math.max(0, leido);
+      const producto = await crearConCodigo(desconocido, nombre, Number(precio || 0), ubicacion, qty);
       recordar(producto);
-      aceptar(producto, { cantidad: 1, pesoKg: 0, importe: 0 }, producto.nombre, 1);
+      if (qty > 0) {
+        aceptar(producto, { cantidad: qty, pesoKg: 0, importe: 0 }, producto.nombre, qty);
+      } else {
+        setDesconocido(null);
+        setFormulario(null);
+        setAviso(producto.nombre);
+      }
       setNombre('');
       setPrecio('');
+      setStockInicial('1');
     } catch {
       setAviso('No se pudo crear el producto');
     } finally {
@@ -429,7 +467,14 @@ export function EscanerPantalla({
   return (
     <div className="fixed inset-0 z-[80] bg-black text-white" onPointerDown={() => prepararSonido()}>
       <style>{`@keyframes escaner-linea { 0%,100%{ top: 14% } 50%{ top: 84% } }`}</style>
-      <video ref={videoRef} className="absolute inset-0 h-[100vh] w-[100vw] object-cover" playsInline muted autoPlay />
+      <video
+        ref={videoRef}
+        className="absolute inset-0 h-[100vh] w-[100vw] object-cover"
+        style={zoom === 2 && !zoomHw ? { transform: 'scale(2)' } : undefined}
+        playsInline
+        muted
+        autoPlay
+      />
       <div className={`pointer-events-none absolute inset-0 transition-colors duration-200 ${golpe ? 'bg-emerald-400/30' : 'bg-transparent'}`} />
       {golpe ? (
         <div className="pointer-events-none absolute inset-x-0 top-[22%] z-10 flex justify-center px-6">
@@ -463,6 +508,19 @@ export function EscanerPantalla({
                 className={`h-9 rounded-full px-3 text-[13px] font-medium ${ubicacion === lugar ? 'bg-white text-black' : 'bg-white/10 text-white'}`}
               >
                 {lugar}
+              </button>
+            ))}
+          </div>
+          <div className="flex shrink-0 rounded-full bg-white/10 p-0.5">
+            {([1, 2] as const).map((nivel) => (
+              <button
+                key={nivel}
+                type="button"
+                aria-pressed={zoom === nivel}
+                onClick={() => setZoom(nivel)}
+                className={`h-9 w-9 rounded-full text-[13px] font-semibold ${zoom === nivel ? 'bg-white text-black' : 'text-white'}`}
+              >
+                {nivel}×
               </button>
             ))}
           </div>
@@ -539,13 +597,51 @@ export function EscanerPantalla({
             <p className="text-[13px] font-medium text-[#616161]">Código no registrado</p>
             <p className="mt-1 break-all font-mono text-[16px] font-semibold">{desconocido}</p>
             {formulario === 'crear' ? (
-              <div className="mt-3 space-y-2">
-                <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre" className="h-11 w-full rounded-xl border border-[#E3E3E3] px-3 text-[15px] outline-none" />
-                <input value={precio} onChange={(e) => setPrecio(e.target.value)} inputMode="decimal" placeholder="Precio" className="h-11 w-full rounded-xl border border-[#E3E3E3] px-3 text-[15px] outline-none tabular-nums" />
-                <button type="button" disabled={busy} onClick={() => void crear()} className="h-11 w-full rounded-xl bg-[#1A1A1A] text-[14px] font-semibold text-white disabled:opacity-50">
-                  Guardar producto
+              <form
+                className="mt-3 space-y-2"
+                autoComplete="off"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void crear();
+                }}
+              >
+                <input
+                  ref={nombreRef}
+                  value={nombre}
+                  onChange={(e) => setNombre(e.target.value)}
+                  name="pos-item-label"
+                  placeholder="Nombre del producto"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="words"
+                  spellCheck={false}
+                  enterKeyHint="next"
+                  className="h-12 w-full rounded-xl border border-[#E3E3E3] px-3 text-[16px] outline-none"
+                />
+                <input
+                  value={precio}
+                  onChange={(e) => setPrecio(e.target.value)}
+                  name="pos-item-price"
+                  inputMode="decimal"
+                  placeholder="Precio S/"
+                  autoComplete="off"
+                  enterKeyHint="next"
+                  className="h-12 w-full rounded-xl border border-[#E3E3E3] px-3 text-[16px] outline-none tabular-nums"
+                />
+                <input
+                  value={stockInicial}
+                  onChange={(e) => setStockInicial(e.target.value)}
+                  name="pos-item-stock"
+                  inputMode="decimal"
+                  placeholder={`Stock en ${ubicacion}`}
+                  autoComplete="off"
+                  enterKeyHint="done"
+                  className="h-12 w-full rounded-xl border border-[#E3E3E3] px-3 text-[16px] outline-none tabular-nums"
+                />
+                <button type="submit" disabled={busy} className="h-12 w-full rounded-xl bg-[#1A1A1A] text-[15px] font-semibold text-white disabled:opacity-50">
+                  Guardar en {ubicacion}
                 </button>
-              </div>
+              </form>
             ) : formulario === 'asociar' ? (
               <div className="mt-3">
                 <input value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Buscar producto" className="h-11 w-full rounded-xl border border-[#E3E3E3] px-3 text-[15px] outline-none" />
