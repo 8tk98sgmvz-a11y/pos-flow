@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { mensajeErrorApi } from '@/lib/db';
 import { exigirCuentaId } from '@/lib/cuenta';
 import { dumpDatabase } from '@/lib/db';
 
@@ -17,6 +18,6 @@ export async function GET() {
       },
     });
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/backup') }, { status: 500 });
   }
 }

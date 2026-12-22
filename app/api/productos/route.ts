@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { exigirCuentaId } from '@/lib/cuenta';
-import { all, run, transaction } from '@/lib/db';
+import { all, mensajeErrorApi, run, transaction } from '@/lib/db';
 import { exigirSupervisor } from '@/lib/services/server/supervisor';
 import {
   buscarProductoExistente,
@@ -21,7 +21,7 @@ export async function GET() {
     );
     return NextResponse.json(rows);
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/productos') }, { status: 500 });
   }
 }
 
@@ -121,7 +121,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ ok: true, id: id.idFinal });
   } catch (e) {
-    return NextResponse.json({ ok: false, error: String(e) }, { status: 500 });
+    return NextResponse.json({ ok: false, error: mensajeErrorApi(e, '/api/productos') }, { status: 500 });
   }
 }
 

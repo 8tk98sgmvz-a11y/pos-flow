@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { mensajeErrorApi } from '@/lib/db';
 import { exigirCuentaId } from '@/lib/cuenta';
 import { get } from '@/lib/db';
 import { isolateAsync } from '@/lib/isolate';
@@ -70,6 +71,6 @@ export async function GET() {
       cxpN: Number(row?.cxp_n || 0),
     });
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/resumen') }, { status: 500 });
   }
 }

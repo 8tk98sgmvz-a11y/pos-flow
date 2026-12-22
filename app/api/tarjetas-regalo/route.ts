@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { mensajeErrorApi } from '@/lib/db';
 import { cuentaActual, exigirCuentaId } from '@/lib/cuenta';
 import { all, get, run, transaction } from '@/lib/db';
 import { registrarAuditoria } from '@/lib/services/server/auditoria';
@@ -26,7 +27,7 @@ export async function GET(request: Request) {
     );
     return NextResponse.json(rows);
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/tarjetas-regalo') }, { status: 500 });
   }
 }
 
@@ -75,7 +76,7 @@ export async function POST(request: Request) {
       await get('SELECT * FROM tarjetas_regalo WHERE id = ? AND "cuentaId" = ?', [id, cuentaId])
     );
   } catch (e) {
-    const msg = String(e);
+    const msg = mensajeErrorApi(e, '/api/tarjetas-regalo');
     if (msg.includes('ya existe')) {
       return NextResponse.json({ ok: false, error: 'Ese código ya existe' }, { status: 409 });
     }
@@ -149,6 +150,6 @@ export async function PATCH(request: Request) {
       await get('SELECT * FROM tarjetas_regalo WHERE id = ? AND "cuentaId" = ?', [id, cuentaId])
     );
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/tarjetas-regalo') }, { status: 500 });
   }
 }

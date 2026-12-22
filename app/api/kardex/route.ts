@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { mensajeErrorApi } from '@/lib/db';
 import { exigirCuentaId } from '@/lib/cuenta';
 import { all } from '@/lib/db';
 import { completarKardexVentas } from '@/lib/services/server/inventario';
@@ -25,6 +26,6 @@ export async function GET(request: Request) {
     );
     return NextResponse.json(rows);
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/kardex') }, { status: 500 });
   }
 }

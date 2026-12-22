@@ -18,8 +18,38 @@ function norm(texto: string) {
     .toLowerCase()
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
+    .replace(/(\d),(\d)/g, '$1.$2')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function sinDecimales(texto: string) {
+  return norm(texto).replace(/(\d+)[.,]\d{1,2}/g, '$1');
+}
+
+function montosDe(texto: string) {
+  return [...String(texto || '').matchAll(/(\d+)[.,](\d{1,2})/g)].map((m) => ({
+    entero: m[1],
+    frac: m[2].padEnd(2, '0'),
+    raw: m[0],
+  }));
+}
+
+/** Si iOS reescribe 2.50 como 2.00 o 2, conserva el decimal original. */
+export function conservarDecimales(previo: string, siguiente: string) {
+  const antes = montosDe(previo);
+  if (!antes.length) return siguiente;
+  let out = String(siguiente || '');
+  for (const monto of antes) {
+    if (monto.frac === '00') continue;
+    const plano = new RegExp(`(^|[^\\d])${monto.entero}(?:[.,]00)?(?![\\d.,])`);
+    if (montosDe(out).some((m) => m.entero === monto.entero && m.frac === monto.frac)) continue;
+    if (plano.test(out)) {
+      const decimal = monto.raw.includes(',') ? `${monto.entero},${monto.frac}` : `${monto.entero}.${monto.frac}`;
+      out = out.replace(plano, `$1${decimal}`);
+    }
+  }
+  return out;
 }
 
 function limpio(texto: string) {
@@ -34,11 +64,14 @@ export function fundirFrase(base: string, extra: string): string {
   if (!b) return a;
   const na = norm(a);
   const nb = norm(b);
-  if (na === nb) return a.length >= b.length ? a : b;
-  if (nb.startsWith(na)) return b;
-  if (na.startsWith(nb)) return a;
-  if (na.includes(nb)) return a;
-  if (nb.includes(na)) return b;
+  if (na === nb) return conservarDecimales(a, a.length >= b.length ? a : b);
+  if (sinDecimales(a) === sinDecimales(b)) {
+    return montosDe(a).length >= montosDe(b).length ? conservarDecimales(b, a) : conservarDecimales(a, b);
+  }
+  if (nb.startsWith(na)) return conservarDecimales(a, b);
+  if (na.startsWith(nb)) return conservarDecimales(b, a);
+  if (na.includes(nb)) return conservarDecimales(b, a);
+  if (nb.includes(na)) return conservarDecimales(a, b);
 
   const wa = na.split(' ');
   const wb = nb.split(' ');
@@ -46,10 +79,10 @@ export function fundirFrase(base: string, extra: string): string {
   for (let k = max; k >= 1; k -= 1) {
     if (wa.slice(-k).join(' ') === wb.slice(0, k).join(' ')) {
       const cola = b.split(/\s+/).slice(k).join(' ');
-      return limpio(`${a} ${cola}`);
+      return conservarDecimales(a, limpio(`${a} ${cola}`));
     }
   }
-  return limpio(`${a} ${b}`);
+  return conservarDecimales(a, limpio(`${a} ${b}`));
 }
 
 export function textoDeBuffer(buf: BufferVoz) {
@@ -59,6 +92,7 @@ export function textoDeBuffer(buf: BufferVoz) {
 
 /** Solo el último interim limpio y los finales ya deduplicados. */
 export function aplicarResultados(buf: BufferVoz, results: ArrayLike<TrozoVoz>) {
+  const previo = textoDeBuffer(buf);
   let sesion = '';
   let interim = '';
   for (let i = 0; i < results.length; i += 1) {
@@ -69,11 +103,11 @@ export function aplicarResultados(buf: BufferVoz, results: ArrayLike<TrozoVoz>) 
       sesion = fundirFrase(sesion, piece);
       interim = '';
     } else {
-      interim = piece;
+      interim = conservarDecimales(previo, piece);
     }
   }
-  buf.sesion = sesion;
-  buf.interim = interim;
+  buf.sesion = conservarDecimales(previo, sesion);
+  buf.interim = conservarDecimales(previo, interim);
   return textoDeBuffer(buf);
 }
 

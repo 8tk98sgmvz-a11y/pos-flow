@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { exigirCuentaId } from '@/lib/cuenta';
-import { all } from '@/lib/db';
+import { all, mensajeErrorApi } from '@/lib/db';
 import { leerLibro } from '@/lib/services/server/ledger';
 import { money } from '@/lib/money';
 
@@ -42,6 +42,6 @@ export async function GET(request: Request) {
         : null,
     });
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/ledger') }, { status: 500 });
   }
 }

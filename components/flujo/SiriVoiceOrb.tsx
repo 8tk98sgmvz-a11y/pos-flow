@@ -22,6 +22,7 @@ import {
   cerrarSesion,
   type BufferVoz,
 } from '@/lib/flujo/transcripcion';
+import type { MovimientoVoz } from '@/lib/flujo/interpretar-voz';
 import { TIPOS_MOV, type TipoMovUi } from '@/lib/flujo/naturaleza';
 import {
   postJournalEntry,
@@ -77,7 +78,7 @@ function rmsDe(buf: Uint8Array) {
   return Math.sqrt(sum / buf.length);
 }
 
-export function SiriVoiceOrb() {
+export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) => void }) {
   const router = useRouter();
   const [fase, setFase] = useState<Fase>('reposo');
   const [parcial, setParcial] = useState('');
@@ -247,6 +248,7 @@ export function SiriVoiceOrb() {
               scope: actual.scope,
               feeAmount: actual.feeAmount,
               descripcion: actual.concepto,
+              rawTranscript: actual.raw_transcript,
               id: stub.id,
               signal: abort.signal,
             })
@@ -256,6 +258,7 @@ export function SiriVoiceOrb() {
               cuenta: actual.cuenta as CanalGasto,
               nota: actual.concepto,
               ambito: actual.ambito,
+              rawTranscript: actual.raw_transcript,
               id: stub.id,
               signal: abort.signal,
             });
@@ -509,6 +512,22 @@ export function SiriVoiceOrb() {
     ejecutarParse(completarParse(parse, { monto, fiado: false }));
   };
 
+  const abrirFormulario = () => {
+    if (!parse || !onHandoff) return;
+    onHandoff({
+      tipo: parse.tipo,
+      monto: parse.montoCents == null ? null : desdeCents(parse.montoCents),
+      cuenta: parse.cuenta,
+      nota: parse.concepto,
+      texto: parse.raw_transcript,
+    });
+    faseRef.current = 'reposo';
+    setFase('reposo');
+    setParse(null);
+    setAviso('');
+    setParcial('');
+  };
+
   const deshacer = async () => {
     if (!toast) return;
     const posted = toast.posted;
@@ -657,6 +676,14 @@ export function SiriVoiceOrb() {
                       De {cuenta.label}
                     </button>
                   ))}
+                </div>
+              ) : null}
+
+              {fase === 'chips' && onHandoff && parse?.intent !== 'TRANSFER' ? (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button type="button" className="siri-chip" onClick={abrirFormulario}>
+                    Completar en formulario
+                  </button>
                 </div>
               ) : null}
 

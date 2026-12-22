@@ -264,7 +264,8 @@ const SCHEMA = [
     ambito TEXT NOT NULL DEFAULT 'NEGOCIO',
     "cuentaId" TEXT,
     "idempotencyKey" TEXT NOT NULL DEFAULT '',
-    "transferGroupId" TEXT NOT NULL DEFAULT ''
+    "transferGroupId" TEXT NOT NULL DEFAULT '',
+    "rawTranscript" TEXT NOT NULL DEFAULT ''
   )`,
   `CREATE TABLE IF NOT EXISTS journal_lines (
     id TEXT PRIMARY KEY,
@@ -313,10 +314,37 @@ const TENANT_TABLES = [
 let pool: Pool | null = null;
 let schemaReady: Promise<void> | null = null;
 
+const VARS_DB = ['DATABASE_URL', 'POSTGRES_URL', 'NEON_DATABASE_URL'] as const;
+
+export function leerUrlBaseDatos() {
+  for (const nombre of VARS_DB) {
+    const valor = String(process.env[nombre] || '').trim();
+    if (valor) return { url: valor, fuente: nombre };
+  }
+  return { url: '', fuente: '' };
+}
+
+export function mensajeFaltaBaseDatos(ruta = 'lib/db.ts') {
+  return (
+    'Falta DATABASE_URL. El proyecto lee DATABASE_URL y, si no está, POSTGRES_URL o NEON_DATABASE_URL. ' +
+    'En local va en .env.local; en Vercel hay que cargarla en Production y Preview. ' +
+    `No hay conexión a Neon. Falló ${ruta}.`
+  );
+}
+
+export function mensajeErrorApi(error: unknown, ruta: string) {
+  const crudo = error instanceof Error ? error.message : String(error || '');
+  const texto = crudo.replace(/^Error:\s*/i, '').trim() || 'Error interno';
+  if (/Falta DATABASE_URL|POSTGRES_URL|NEON_DATABASE_URL/i.test(texto)) {
+    return texto.includes(ruta) ? texto : `${texto} Ruta: ${ruta}.`;
+  }
+  return texto;
+}
+
 function getPool() {
-  const connectionString = process.env.DATABASE_URL;
+  const { url: connectionString } = leerUrlBaseDatos();
   if (!connectionString) {
-    throw new Error('Falta DATABASE_URL');
+    throw new Error(mensajeFaltaBaseDatos('lib/db.ts'));
   }
   if (!pool) {
     pool = new Pool({ connectionString, max: 5 });
@@ -377,6 +405,9 @@ export async function ensureSchema() {
         );
         await client.query(
           `ALTER TABLE journal_entries ADD COLUMN IF NOT EXISTS "transferGroupId" TEXT NOT NULL DEFAULT ''`
+        );
+        await client.query(
+          `ALTER TABLE journal_entries ADD COLUMN IF NOT EXISTS "rawTranscript" TEXT NOT NULL DEFAULT ''`
         );
         await client.query(
           `CREATE UNIQUE INDEX IF NOT EXISTS journal_entries_cuenta_ref ON journal_entries ("cuentaId", referencia)`

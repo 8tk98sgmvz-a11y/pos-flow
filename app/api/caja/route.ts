@@ -8,6 +8,7 @@ import {
   revertirAsiento,
   revertirGrupoTransferencia,
 } from '@/lib/services/server/ledger';
+import { mensajeErrorApi } from '@/lib/db';
 import { money } from '@/lib/money';
 
 export const dynamic = 'force-dynamic';
@@ -40,7 +41,7 @@ export async function GET(request: Request) {
     );
     return NextResponse.json(rows);
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/caja') }, { status: 500 });
   }
 }
 
@@ -98,6 +99,7 @@ export async function POST(request: Request) {
           transferGroupId,
           createdAt,
           descripcion: descBase,
+          rawTranscript: String(body.raw_transcript || ''),
         });
       });
       return NextResponse.json({ ok: true, id: transferGroupId, transferGroupId });
@@ -208,6 +210,7 @@ export async function POST(request: Request) {
     const canal = String(body.canal || 'EFECTIVO').toUpperCase();
     const createdAt = body.createdAt || new Date().toISOString();
     const ambito = body.ambito === 'PERSONAL' ? 'PERSONAL' : 'NEGOCIO';
+    const rawTranscript = String(body.raw_transcript || '').trim();
 
     if (monto <= 0) {
       return NextResponse.json({ ok: false, error: 'Monto inválido' }, { status: 400 });
@@ -245,12 +248,13 @@ export async function POST(request: Request) {
           canal,
           createdAt,
           ambito,
+          rawTranscript,
         });
       }
     });
 
     return NextResponse.json({ ok: true, id });
   } catch (e) {
-    return NextResponse.json({ ok: false, error: String(e) }, { status: 500 });
+    return NextResponse.json({ ok: false, error: mensajeErrorApi(e, '/api/caja') }, { status: 500 });
   }
 }

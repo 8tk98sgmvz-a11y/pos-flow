@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { mensajeErrorApi } from '@/lib/db';
 import { cuentaActual, exigirCuentaId } from '@/lib/cuenta';
 import { all, get, run, transaction } from '@/lib/db';
 import { normalizarPartes } from '@/lib/money';
@@ -44,7 +45,7 @@ export async function GET(request: Request) {
     return NextResponse.json(rows);
   } catch (e) {
     console.error('GET /api/ventas error:', e);
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/ventas') }, { status: 500 });
   }
 }
 
@@ -243,7 +244,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ...venta, pago });
   } catch (e) {
     console.error('POST /api/ventas error:', e);
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/ventas') }, { status: 500 });
   }
 }
 
@@ -332,6 +333,6 @@ export async function PATCH(request: Request) {
     await run(`UPDATE ventas SET estado = ? WHERE id = ? AND "cuentaId" = ?`, [estado, id, cuentaId]);
     return NextResponse.json({ ok: true });
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/ventas') }, { status: 500 });
   }
 }

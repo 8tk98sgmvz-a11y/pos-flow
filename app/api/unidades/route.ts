@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { mensajeErrorApi } from '@/lib/db';
 import { exigirCuentaId } from '@/lib/cuenta';
 import { all, get, run } from '@/lib/db';
 
@@ -28,7 +29,7 @@ export async function GET(request: Request) {
     const rows = await all('SELECT * FROM unidades WHERE "cuentaId" = ? ORDER BY "createdAt" DESC', [cuentaId]);
     return NextResponse.json(rows);
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/unidades') }, { status: 500 });
   }
 }
 
@@ -63,7 +64,7 @@ export async function POST(request: Request) {
     const row = await get('SELECT * FROM unidades WHERE id = ? AND "cuentaId" = ?', [id, cuentaId]);
     return NextResponse.json(row);
   } catch (e) {
-    return NextResponse.json({ ok: false, error: String(e) }, { status: 500 });
+    return NextResponse.json({ ok: false, error: mensajeErrorApi(e, '/api/unidades') }, { status: 500 });
   }
 }
 
@@ -85,6 +86,6 @@ export async function PATCH(request: Request) {
     ]);
     return NextResponse.json(row || { ok: true });
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/unidades') }, { status: 500 });
   }
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { mensajeErrorApi } from '@/lib/db';
 import { exigirCuentaId } from '@/lib/cuenta';
 import { all, get, run } from '@/lib/db';
 
@@ -14,7 +15,7 @@ export async function GET() {
     );
     return NextResponse.json(rows);
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/etiquetas') }, { status: 500 });
   }
 }
 
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
       await get('SELECT * FROM etiquetas WHERE id = ? AND "cuentaId" = ?', [id, cuentaId])
     );
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/etiquetas') }, { status: 500 });
   }
 }
 
@@ -73,6 +74,6 @@ export async function PATCH(request: Request) {
     }
     return NextResponse.json({ ok: true });
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/etiquetas') }, { status: 500 });
   }
 }

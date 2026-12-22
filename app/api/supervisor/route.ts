@@ -1,13 +1,18 @@
 import { NextResponse } from 'next/server';
 import { exigirCuentaId } from '@/lib/cuenta';
+import { mensajeErrorApi } from '@/lib/db';
 import { claveSupervisorValida, guardarClaveSupervisor, supervisorActiva } from '@/lib/services/server/supervisor';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  const cuentaId = await exigirCuentaId();
-  if (cuentaId instanceof NextResponse) return cuentaId;
-  return NextResponse.json({ activa: await supervisorActiva(cuentaId) });
+  try {
+    const cuentaId = await exigirCuentaId();
+    if (cuentaId instanceof NextResponse) return cuentaId;
+    return NextResponse.json({ activa: await supervisorActiva(cuentaId) });
+  } catch (e) {
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/supervisor') }, { status: 500 });
+  }
 }
 
 export async function POST(request: Request) {
@@ -25,7 +30,7 @@ export async function POST(request: Request) {
     await guardarClaveSupervisor(cuentaId, clave, String(body.actual || ''));
     return NextResponse.json({ ok: true });
   } catch (e) {
-    const mensaje = e instanceof Error ? e.message : 'No se pudo guardar la clave';
+    const mensaje = mensajeErrorApi(e, '/api/supervisor') || 'No se pudo guardar la clave';
     return NextResponse.json({ error: mensaje }, { status: 400 });
   }
 }

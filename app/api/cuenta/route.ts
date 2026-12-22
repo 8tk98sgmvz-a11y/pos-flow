@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { abrirSesion, COOKIE_SESION, crearCuenta, opcionesCookie, validarAlta } from '@/lib/cuenta';
+import { mensajeErrorApi } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +16,6 @@ export async function POST(request: Request) {
     res.cookies.set(COOKIE_SESION, token, opcionesCookie());
     return res;
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/cuenta') }, { status: 500 });
   }
 }

@@ -41,6 +41,7 @@ export async function postJournalEntry(input: {
   cuenta: CanalGasto;
   nota?: string;
   ambito?: AmbitoVoz;
+  rawTranscript?: string;
   id?: string;
   signal?: AbortSignal;
 }): Promise<JournalPosted> {
@@ -82,6 +83,7 @@ export async function postJournalEntry(input: {
         canal: posted.canal,
         createdAt: posted.createdAt,
         ambito,
+        raw_transcript: String(input.rawTranscript || ''),
       }),
       signal: input.signal,
     });
@@ -108,6 +110,7 @@ export async function postTransferEntry(input: {
   scope?: ScopeTransfer;
   feeAmount?: number | null;
   descripcion?: string;
+  rawTranscript?: string;
   id?: string;
   signal?: AbortSignal;
 }): Promise<JournalPosted> {
@@ -165,6 +168,7 @@ export async function postTransferEntry(input: {
         feeAmount,
         scope: input.scope || 'PUENTE',
         descripcion,
+        raw_transcript: String(input.rawTranscript || ''),
         createdAt,
       }),
       signal: input.signal,

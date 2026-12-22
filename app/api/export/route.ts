@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { mensajeErrorApi } from '@/lib/db';
 import * as XLSX from 'xlsx';
 import { exigirCuentaId } from '@/lib/cuenta';
 import { all } from '@/lib/db';
@@ -34,6 +35,6 @@ export async function GET() {
       },
     });
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/export') }, { status: 500 });
   }
 }

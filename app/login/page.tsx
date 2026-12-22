@@ -26,7 +26,7 @@ export default function LoginPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(String(data.error || 'No se pudo entrar'));
+        setError(String(data.error || (crear ? 'No se pudo crear la cuenta' : 'No se pudo entrar')));
         return;
       }
       if (crear) {
@@ -35,8 +35,8 @@ export default function LoginPage() {
       }
       const listo = await negocioConfigurado();
       router.push(listo === false ? '/onboarding' : '/');
-    } catch {
-      setError('No se pudo entrar');
+    } catch (e) {
+      setError(e instanceof Error && e.message ? e.message : crear ? 'No se pudo crear la cuenta' : 'No se pudo entrar');
     } finally {
       setOcupado(false);
     }

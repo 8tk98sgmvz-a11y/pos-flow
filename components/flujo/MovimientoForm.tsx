@@ -25,7 +25,7 @@ export function MovimientoForm({
   const [abrirCuenta, setAbrirCuenta] = useState(false);
   const [tipo, setTipo] = useState<TipoMovUi | ''>(voz ? voz.tipo : 'salida');
   const [cuenta, setCuenta] = useState<CanalGasto | ''>(voz ? voz.cuenta : 'EFECTIVO');
-  const [monto, setMonto] = useState(voz?.monto ? fmtDecimales(voz.monto) : '0.00');
+  const [monto, setMonto] = useState(voz?.monto != null && voz.monto > 0 ? fmtDecimales(voz.monto) : '0.00');
   const [nota, setNota] = useState(voz?.nota || '');
   const [busy, setBusy] = useState(false);
 

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { mensajeErrorApi } from '@/lib/db';
 import { exigirCuentaId } from '@/lib/cuenta';
 import { all, get, run } from '@/lib/db';
 
@@ -11,7 +12,7 @@ export async function GET() {
     const rows = await all('SELECT * FROM garantias WHERE "cuentaId" = ? ORDER BY "createdAt" DESC', [cuentaId]);
     return NextResponse.json(rows);
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/garantias') }, { status: 500 });
   }
 }
 
@@ -36,6 +37,6 @@ export async function POST(request: Request) {
     );
     return NextResponse.json(await get('SELECT * FROM garantias WHERE id = ? AND "cuentaId" = ?', [id, cuentaId]));
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/garantias') }, { status: 500 });
   }
 }

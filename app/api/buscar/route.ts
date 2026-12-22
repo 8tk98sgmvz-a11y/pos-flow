@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { mensajeErrorApi } from '@/lib/db';
 import { exigirCuentaId } from '@/lib/cuenta';
 import { all } from '@/lib/db';
 
@@ -87,6 +88,6 @@ export async function GET(request: Request) {
 
     return NextResponse.json(hits.slice(0, 20));
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/buscar') }, { status: 500 });
   }
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { mensajeErrorApi } from '@/lib/db';
 import { cuentaActual, exigirCuentaId } from '@/lib/cuenta';
 import { all, transaction } from '@/lib/db';
 import { money } from '@/lib/money';
@@ -14,7 +15,7 @@ export async function GET() {
     const rows = await all('SELECT * FROM arqueos WHERE "cuentaId" = ? ORDER BY "createdAt" DESC', [cuentaId]);
     return NextResponse.json(rows);
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/arqueo') }, { status: 500 });
   }
 }
 
@@ -53,6 +54,6 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ ok: true, id, declarado, sistema, diferencia, resultado, motivo });
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/arqueo') }, { status: 500 });
   }
 }

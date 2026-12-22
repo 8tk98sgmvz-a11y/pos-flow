@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { mensajeErrorApi } from '@/lib/db';
 import { cuentaActual, exigirCuentaId } from '@/lib/cuenta';
 import { all, transaction } from '@/lib/db';
 import { asentarCxp, asentarPagoCxp, revertirAsiento } from '@/lib/services/server/ledger';
@@ -18,7 +19,7 @@ export async function GET(request: Request) {
       : await all(`SELECT * FROM cuentas_por_pagar WHERE "cuentaId" = ? ORDER BY "createdAt" DESC`, [cuentaId]);
     return NextResponse.json(rows);
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/cxp') }, { status: 500 });
   }
 }
 
@@ -63,7 +64,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ ok: true, id });
   } catch (e) {
-    return NextResponse.json({ ok: false, error: String(e) }, { status: 500 });
+    return NextResponse.json({ ok: false, error: mensajeErrorApi(e, '/api/cxp') }, { status: 500 });
   }
 }
 
@@ -94,6 +95,6 @@ export async function PATCH(request: Request) {
 
     return NextResponse.json({ ok: true });
   } catch (e) {
-    return NextResponse.json({ ok: false, error: String(e) }, { status: 500 });
+    return NextResponse.json({ ok: false, error: mensajeErrorApi(e, '/api/cxp') }, { status: 500 });
   }
 }

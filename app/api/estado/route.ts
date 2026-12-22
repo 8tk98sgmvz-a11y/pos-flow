@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { mensajeErrorApi } from '@/lib/db';
 import { guardarEstado, leerEstado } from '@/lib/archivo';
 
 export const dynamic = 'force-dynamic';
@@ -49,6 +50,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   } catch (e) {
     console.error('POST /api/estado error:', e);
-    return NextResponse.json({ ok: false, error: String(e) }, { status: 500 });
+    return NextResponse.json({ ok: false, error: mensajeErrorApi(e, '/api/estado') }, { status: 500 });
   }
 }

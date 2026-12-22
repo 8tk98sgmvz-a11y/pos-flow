@@ -49,6 +49,7 @@ export type AsientoInput = {
   ambito?: Ambito;
   idempotencyKey?: string;
   transferGroupId?: string;
+  rawTranscript?: string;
   lineas: LineaAsiento[];
 };
 
@@ -145,8 +146,8 @@ export async function asentar(tx: DbTx, input: AsientoInput) {
   const fecha = input.fecha || diaNegocio(createdAt);
   const id = idAsiento(input.cuentaId, referencia);
   await tx.run(
-    `INSERT INTO journal_entries (id, fecha, descripcion, referencia, usuario, "createdAt", ambito, "cuentaId", "idempotencyKey", "transferGroupId")
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO journal_entries (id, fecha, descripcion, referencia, usuario, "createdAt", ambito, "cuentaId", "idempotencyKey", "transferGroupId", "rawTranscript")
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO NOTHING`,
     [
       id,
@@ -159,6 +160,7 @@ export async function asentar(tx: DbTx, input: AsientoInput) {
       input.cuentaId,
       idempotencyKey,
       String(input.transferGroupId || '').trim(),
+      String(input.rawTranscript || '').slice(0, 500),
     ]
   );
   const guardado = await tx.get<{ id: string }>(
@@ -185,7 +187,7 @@ export async function asentar(tx: DbTx, input: AsientoInput) {
   return guardado.id;
 }
 
-export async function revertirAsiento(
+async function revertirUnAsiento(
   tx: DbTx,
   cuentaId: string,
   referencia: string,
@@ -199,8 +201,9 @@ export async function revertirAsiento(
     ambito: string;
     fecha: string;
     transferGroupId?: string;
+    rawTranscript?: string;
   }>(
-    `SELECT id, descripcion, ambito, fecha, "transferGroupId" FROM journal_entries WHERE "cuentaId" = ? AND referencia = ?`,
+    `SELECT id, descripcion, ambito, fecha, "transferGroupId", "rawTranscript" FROM journal_entries WHERE "cuentaId" = ? AND referencia = ?`,
     [cuentaId, referencia]
   );
   if (!original) return null;
@@ -219,8 +222,30 @@ export async function revertirAsiento(
     usuario,
     ambito,
     transferGroupId: String(original.transferGroupId || ''),
+    rawTranscript: String(original.rawTranscript || ''),
     lineas: lineas.map((l) => ({ cuenta: l.cuenta, debe: Number(l.haber || 0), haber: Number(l.debe || 0) })),
   });
+}
+
+/** Contra-asiento. Si el asiento pertenece a una transferencia, revierte el grupo completo. Nunca borra. */
+export async function revertirAsiento(
+  tx: DbTx,
+  cuentaId: string,
+  referencia: string,
+  usuario: string,
+  motivo: string,
+  cuando?: { fecha?: string; createdAt?: string }
+) {
+  const original = await tx.get<{ transferGroupId?: string }>(
+    `SELECT "transferGroupId" FROM journal_entries WHERE "cuentaId" = ? AND referencia = ?`,
+    [cuentaId, referencia]
+  );
+  if (!original) return null;
+  const grupo = String(original.transferGroupId || '').trim();
+  if (grupo) {
+    return revertirGrupoTransferencia(tx, cuentaId, grupo, usuario, motivo);
+  }
+  return revertirUnAsiento(tx, cuentaId, referencia, usuario, motivo, cuando);
 }
 
 export type CuentaTransferLibro = 'EFECTIVO' | 'BCP' | 'BBVA' | 'INTERBANK' | 'POR_LIQUIDAR';
@@ -266,6 +291,7 @@ export async function asentarTransferencia(
     transferGroupId: string;
     createdAt?: string;
     descripcion?: string;
+    rawTranscript?: string;
   }
 ) {
   const fromAccountId = canalDeTransfer(input.fromAccountId);
@@ -291,6 +317,12 @@ export async function asentarTransferencia(
   const createdAt = input.createdAt || new Date().toISOString();
   const descripcion = String(input.descripcion || `Transferencia ${fromAccountId} a ${toAccountId}`).slice(0, 240);
 
+  const lineas: LineaAsiento[] = [
+    { cuenta: destino, debe: amount },
+    { cuenta: origen, haber: money(amount + fee) },
+  ];
+  if (fee > 0) lineas.push({ cuenta: CUENTAS.COMISIONES, debe: fee });
+
   const id = await asentar(tx, {
     cuentaId: input.cuentaId,
     createdAt,
@@ -300,28 +332,9 @@ export async function asentarTransferencia(
     ambito,
     idempotencyKey,
     transferGroupId,
-    lineas: [
-      { cuenta: destino, debe: amount },
-      { cuenta: origen, haber: amount },
-    ],
+    rawTranscript: input.rawTranscript,
+    lineas,
   });
-
-  if (fee > 0) {
-    await asentar(tx, {
-      cuentaId: input.cuentaId,
-      createdAt,
-      descripcion: `Comisión · ${descripcion}`.slice(0, 240),
-      referencia: `transfer:${transferGroupId}:fee`,
-      usuario: input.usuario,
-      ambito,
-      idempotencyKey: `${idempotencyKey}:fee`,
-      transferGroupId,
-      lineas: [
-        { cuenta: CUENTAS.COMISIONES, debe: fee },
-        { cuenta: origen, haber: fee },
-      ],
-    });
-  }
 
   const sumas = await sumasGrupo(tx, input.cuentaId, transferGroupId);
   if (!sumas.debe || sumas.debe !== sumas.haber) {
@@ -347,7 +360,7 @@ export async function revertirGrupoTransferencia(
   );
   if (!filas.length) return null;
   for (const fila of filas) {
-    await revertirAsiento(tx, cuentaId, fila.referencia, usuario, motivo);
+    await revertirUnAsiento(tx, cuentaId, fila.referencia, usuario, motivo);
   }
   const sumas = await sumasGrupo(tx, cuentaId, grupo);
   if (sumas.debe !== sumas.haber) {
@@ -488,6 +501,7 @@ export async function asentarCaja(
     canal: string;
     createdAt: string;
     ambito?: Ambito;
+    rawTranscript?: string;
   }
 ) {
   const monto = money(Number(input.monto || 0));
@@ -505,6 +519,7 @@ export async function asentarCaja(
       referencia,
       usuario: input.usuario,
       ambito: 'PERSONAL',
+      rawTranscript: input.rawTranscript,
       lineas: [
         { cuenta: activo, debe: monto },
         { cuenta: CUENTAS.APORTES, haber: monto },
@@ -519,6 +534,7 @@ export async function asentarCaja(
       referencia,
       usuario: input.usuario,
       ambito: 'PERSONAL',
+      rawTranscript: input.rawTranscript,
       lineas: [
         { cuenta: CUENTAS.RETIROS, debe: monto },
         { cuenta: activo, haber: monto },
@@ -533,6 +549,7 @@ export async function asentarCaja(
       referencia,
       usuario: input.usuario,
       ambito: 'PERSONAL',
+      rawTranscript: input.rawTranscript,
       lineas: [
         { cuenta: CUENTAS.RETIROS, debe: monto },
         { cuenta: activo, haber: monto },
@@ -546,6 +563,7 @@ export async function asentarCaja(
     referencia,
     usuario: input.usuario,
     ambito: 'NEGOCIO',
+    rawTranscript: input.rawTranscript,
     lineas: [
       { cuenta: CUENTAS.GASTOS, debe: monto },
       { cuenta: activo, haber: monto },

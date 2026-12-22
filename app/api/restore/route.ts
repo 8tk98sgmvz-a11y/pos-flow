@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { mensajeErrorApi } from '@/lib/db';
 import { exigirCuentaId } from '@/lib/cuenta';
 import { restoreDatabase } from '@/lib/db';
 
@@ -28,6 +29,6 @@ export async function POST(request: Request) {
     await restoreDatabase(data, cuentaId);
     return NextResponse.json({ ok: true, message: 'Base de datos restaurada en Neon.' });
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return NextResponse.json({ error: mensajeErrorApi(e, '/api/restore') }, { status: 500 });
   }
 }

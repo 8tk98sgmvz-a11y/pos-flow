@@ -6,6 +6,7 @@ import { FlujoPageHeader } from '@/components/dashboard/flujo-page-header';
 import { FlujoShell } from '@/components/dashboard/flujo-shell';
 import { MovimientoSheet } from '@/components/flujo/MovimientoSheet';
 import { SiriVoiceOrb } from '@/components/flujo/SiriVoiceOrb';
+import type { MovimientoVoz } from '@/lib/flujo/interpretar-voz';
 import { ButtonLink, GlassPillGroup } from '@/components/ui';
 import { useFlujo } from '@/lib/flujo/use-flujo';
 import type { FiltroFlujo } from '@/lib/flujo/tipos';
@@ -40,6 +41,7 @@ export function FlujoVista() {
     subtitulo,
   } = useFlujo();
   const [mov, setMov] = useState(false);
+  const [voz, setVoz] = useState<MovimientoVoz | null>(null);
 
   return (
     <FlujoShell
@@ -52,6 +54,7 @@ export function FlujoVista() {
             type="button"
             aria-label="Nuevo movimiento"
             onClick={() => {
+              setVoz(null);
               setMov(true);
             }}
             className="glass-button flex h-10 w-10 items-center justify-center p-0 text-[22px] leading-none text-[#008060]"
@@ -90,11 +93,23 @@ export function FlujoVista() {
       <FlujoMovimientos filas={filtradas} caja={cajaFiltrada} pagos={pagosFiltrados} loading={loading} />
       {mov ? (
         <MovimientoSheet
-          onCerrar={() => setMov(false)}
+          voz={voz}
+          onCerrar={() => {
+            setMov(false);
+            setVoz(null);
+          }}
           onListo={() => pingLive()}
         />
       ) : null}
-      <SiriVoiceOrb />
+      <SiriVoiceOrb
+        onHandoff={(prefill) => {
+          setVoz({
+            ...prefill,
+            monto: prefill.monto != null && prefill.monto > 0 ? prefill.monto : null,
+          });
+          setMov(true);
+        }}
+      />
     </FlujoShell>
   );
 }
