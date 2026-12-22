@@ -2,17 +2,30 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import type { CanalGasto } from '@/lib/caja';
 import { CUENTAS_BANCO, type CuentaBanco } from '@/lib/cuentas-banco';
 import { triggerFeedback } from '@/lib/feedback';
 import {
   completarParse,
+  CUENTAS_TRANSFER_CHIP,
+  desdeCents,
   fastFinanceParser,
+  lineaVistaPrevia,
+  MONTOS_RAPIDOS,
   puedeAutoAsentar,
+  type CuentaTransfer,
   type FastFinanceParse,
 } from '@/lib/flujo/fast-finance-parser';
+import {
+  aplicarResultados,
+  bufferVacio,
+  cerrarSesion,
+  type BufferVoz,
+} from '@/lib/flujo/transcripcion';
 import { TIPOS_MOV, type TipoMovUi } from '@/lib/flujo/naturaleza';
 import {
   postJournalEntry,
+  postTransferEntry,
   revertirJournalEntry,
   type JournalPosted,
 } from '@/lib/flujo/post-journal-entry';
@@ -20,6 +33,7 @@ import { RobotIcon } from './RobotIcon';
 
 const SILENCIO_MS = 1400;
 const DESHACER_MS = 5000;
+const VISTA_MS = 400;
 const VOZ_RMS = 0.028;
 
 type SpeechAlt = { transcript: string };
@@ -40,7 +54,7 @@ type SpeechRec = {
 };
 type SpeechCtor = new () => SpeechRec;
 
-type Fase = 'reposo' | 'escucha' | 'chips' | 'permiso' | 'error';
+type Fase = 'reposo' | 'escucha' | 'vista' | 'chips' | 'permiso' | 'error';
 
 type ToastVoz = {
   texto: string;
@@ -52,14 +66,6 @@ function motorVoz(): SpeechCtor | null {
   if (typeof window === 'undefined') return null;
   const w = window as Window & { SpeechRecognition?: SpeechCtor; webkitSpeechRecognition?: SpeechCtor };
   return w.SpeechRecognition || w.webkitSpeechRecognition || null;
-}
-
-function etiquetaTipo(tipo: TipoMovUi | '') {
-  return TIPOS_MOV.find((t) => t.id === tipo)?.label || 'Movimiento';
-}
-
-function etiquetaCuenta(cuenta: CuentaBanco | '') {
-  return CUENTAS_BANCO.find((c) => c.id === cuenta)?.label || '';
 }
 
 function rmsDe(buf: Uint8Array) {
@@ -88,6 +94,8 @@ export function SiriVoiceOrb() {
   const rafRef = useRef(0);
   const faseRef = useRef<Fase>('reposo');
   const textoRef = useRef('');
+  const bufferRef = useRef<BufferVoz>(bufferVacio());
+  const vistaTimerRef = useRef(0);
   const ultimaVozRef = useRef(0);
   const silencioArmadoRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -181,66 +189,132 @@ export function SiriVoiceOrb() {
     }
   }, []);
 
+  const publicar = useCallback(async (actual: FastFinanceParse) => {
+    if (actual.montoCents == null) return;
+    if (actual.intent === 'TRANSFER') {
+      if (!actual.fromAccountId || !actual.toAccountId || actual.fromAccountId === actual.toAccountId) return;
+    } else if (!actual.tipo || !actual.cuenta) {
+      return;
+    }
+    const monto = desdeCents(actual.montoCents);
+    const linea = lineaVistaPrevia({ ...actual, monto, montoCents: actual.montoCents });
+    if (!linea.includes(`S/ ${monto.toFixed(2)}`)) {
+      setFase('chips');
+      setParse({ ...actual, monto: null, montoCents: null, missing_fields: ['amount', ...actual.missing_fields.filter((f) => f !== 'amount')] });
+      setAviso('El monto no coincide. Elige el importe.');
+      return;
+    }
+
+    abortRef.current?.abort();
+    const abort = new AbortController();
+    abortRef.current = abort;
+    const tipoCaja = actual.tipo === 'entrada' ? 'ingreso' : 'gasto';
+    const stub: JournalPosted =
+      actual.intent === 'TRANSFER'
+        ? {
+            id: `xfer-voz-${Date.now()}`,
+            tipo: 'gasto',
+            monto,
+            canal: actual.fromAccountId === 'POR_LIQUIDAR' ? 'POR_LIQUIDAR' : actual.fromAccountId || 'EFECTIVO',
+            descripcion: actual.concepto,
+            createdAt: new Date().toISOString(),
+            naturaleza: 'salida',
+            transferGroupId: '',
+          }
+        : {
+            id: `${tipoCaja === 'gasto' ? 'g' : 'in'}-voz-${Date.now()}`,
+            tipo: tipoCaja,
+            monto,
+            canal: actual.cuenta as CanalGasto,
+            descripcion: actual.concepto,
+            createdAt: new Date().toISOString(),
+            naturaleza: actual.tipo as TipoMovUi,
+          };
+    if (stub.transferGroupId === '') stub.transferGroupId = stub.id;
+    vueloRef.current = stub;
+    setFase('reposo');
+    setParcial('');
+    setParse(null);
+    setAviso('');
+
+    try {
+      const posted =
+        actual.intent === 'TRANSFER'
+          ? await postTransferEntry({
+              amount: monto,
+              fromAccountId: actual.fromAccountId as CuentaTransfer,
+              toAccountId: actual.toAccountId as CuentaTransfer,
+              scope: actual.scope,
+              feeAmount: actual.feeAmount,
+              descripcion: actual.concepto,
+              id: stub.id,
+              signal: abort.signal,
+            })
+          : await postJournalEntry({
+              tipo: actual.tipo as TipoMovUi,
+              monto,
+              cuenta: actual.cuenta as CanalGasto,
+              nota: actual.concepto,
+              ambito: actual.ambito,
+              id: stub.id,
+              signal: abort.signal,
+            });
+      vueloRef.current = null;
+      if (abort.signal.aborted) return;
+      if (posted.monto !== monto) {
+        await revertirJournalEntry(posted).catch(() => {});
+        setFase('error');
+        setAviso('El monto asentado no coincide con la vista previa.');
+        return;
+      }
+      postedRef.current = posted;
+      triggerFeedback('voice_commit');
+      setToast({
+        texto: linea,
+        posted,
+        hasta: Date.now() + DESHACER_MS,
+      });
+    } catch (error) {
+      vueloRef.current = null;
+      if (abort.signal.aborted) return;
+      setFase('error');
+      setAviso(error instanceof Error ? error.message : 'No se pudo registrar.');
+    }
+  }, []);
+
   const ejecutarParse = useCallback(
-    async (actual: FastFinanceParse) => {
-      if (!puedeAutoAsentar(actual) || !actual.tipo || !actual.cuenta || actual.monto == null) {
-        setParse(actual);
+    (actual: FastFinanceParse) => {
+      window.clearTimeout(vistaTimerRef.current);
+      const linea = lineaVistaPrevia(actual);
+      setParse(actual);
+      setParcial(linea);
+      const incompleto =
+        actual.intent === 'TRANSFER'
+          ? !puedeAutoAsentar(actual) || actual.montoCents == null || !actual.fromAccountId || !actual.toAccountId
+          : !puedeAutoAsentar(actual) || !actual.tipo || !actual.cuenta || actual.montoCents == null;
+      if (incompleto) {
         setFase('chips');
         setAviso(
           actual.fiado
             ? 'El fiado no entra a caja. Elige cómo seguir.'
-            : actual.risk_flags.includes('falta_monto')
-              ? 'No entendí el monto. Di por ejemplo: salida 20 soles efectivo.'
-              : 'Falta un dato. Tócalo aquí.'
+            : actual.missing_fields.includes('amount')
+              ? 'Confirma el monto antes de registrar.'
+              : actual.intent === 'TRANSFER'
+                ? 'Elige origen y destino. No se abre el formulario vacío.'
+                : 'Falta un dato. Tócalo aquí.'
         );
         return;
       }
 
-      abortRef.current?.abort();
-      const abort = new AbortController();
-      abortRef.current = abort;
-      const tipoCaja = actual.tipo === 'entrada' ? 'ingreso' : 'gasto';
-      const stub: JournalPosted = {
-        id: `${tipoCaja === 'gasto' ? 'g' : 'in'}-voz-${Date.now()}`,
-        tipo: tipoCaja,
-        monto: actual.monto,
-        canal: actual.cuenta,
-        descripcion: actual.nota || actual.texto,
-        createdAt: new Date().toISOString(),
-        naturaleza: actual.tipo,
-      };
-      vueloRef.current = stub;
-      setFase('reposo');
-      setParcial('');
-      setParse(null);
-      setAviso('');
-
-      try {
-        const posted = await postJournalEntry({
-          tipo: actual.tipo,
-          monto: actual.monto,
-          cuenta: actual.cuenta,
-          nota: actual.nota,
-          id: stub.id,
-          signal: abort.signal,
-        });
-        vueloRef.current = null;
-        if (abort.signal.aborted) return;
-        postedRef.current = posted;
-        triggerFeedback('voice_commit');
-        setToast({
-          texto: `${etiquetaTipo(actual.tipo)} S/ ${actual.monto.toFixed(2)} · ${etiquetaCuenta(actual.cuenta)}`,
-          posted,
-          hasta: Date.now() + DESHACER_MS,
-        });
-      } catch (error) {
-        vueloRef.current = null;
-        if (abort.signal.aborted) return;
-        setFase('error');
-        setAviso(error instanceof Error ? error.message : 'No se pudo registrar.');
-      }
+      faseRef.current = 'vista';
+      setFase('vista');
+      setAviso(linea);
+      vistaTimerRef.current = window.setTimeout(() => {
+        if (faseRef.current !== 'vista') return;
+        void publicar(actual);
+      }, VISTA_MS);
     },
-    []
+    [publicar]
   );
 
   const cerrarEscucha = useCallback(
@@ -248,7 +322,8 @@ export function SiriVoiceOrb() {
       if (faseRef.current !== 'escucha') return;
       detenerMotor();
       soltarAudio();
-      const texto = textoRef.current.trim();
+      const texto = cerrarSesion(bufferRef.current).trim() || textoRef.current.trim();
+      textoRef.current = texto;
       if (motivo === 'cancelar' || !texto) {
         setFase(motivo === 'cancelar' ? 'reposo' : 'error');
         setAviso(motivo === 'cancelar' ? '' : 'No escuché nada. Toca el orbe y vuelve a hablar.');
@@ -257,7 +332,7 @@ export function SiriVoiceOrb() {
       }
       const leido = fastFinanceParser(texto);
       setParcial(texto);
-      void ejecutarParse(leido);
+      ejecutarParse(leido);
     },
     [detenerMotor, ejecutarParse, soltarAudio]
   );
@@ -276,11 +351,7 @@ export function SiriVoiceOrb() {
     rec.continuous = true;
     rec.maxAlternatives = 1;
     rec.onresult = (ev) => {
-      let texto = '';
-      for (let i = 0; i < ev.results.length; i += 1) {
-        texto += String(ev.results[i]?.[0]?.transcript || '');
-      }
-      texto = texto.trim();
+      const texto = aplicarResultados(bufferRef.current, ev.results).trim();
       if (!texto) return;
       textoRef.current = texto;
       setParcial(texto);
@@ -301,6 +372,11 @@ export function SiriVoiceOrb() {
     };
     rec.onend = () => {
       if (faseRef.current !== 'escucha' || recRef.current !== rec) return;
+      const texto = cerrarSesion(bufferRef.current).trim();
+      if (texto) {
+        textoRef.current = texto;
+        setParcial(texto);
+      }
       try {
         rec.start();
       } catch {
@@ -335,6 +411,8 @@ export function SiriVoiceOrb() {
         /* Safari puede bloquear un segundo contexto */
       }
     }
+    window.clearTimeout(vistaTimerRef.current);
+    bufferRef.current = bufferVacio();
     textoRef.current = '';
     setParcial('');
     setParse(null);
@@ -390,6 +468,7 @@ export function SiriVoiceOrb() {
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
+      window.clearTimeout(vistaTimerRef.current);
       detenerMotor();
       soltarAudio();
     };
@@ -407,12 +486,27 @@ export function SiriVoiceOrb() {
 
   const elegirTipo = (tipo: TipoMovUi) => {
     if (!parse) return;
-    void ejecutarParse(completarParse(parse, { tipo, fiado: false }));
+    ejecutarParse(completarParse(parse, { tipo, fiado: false }));
   };
 
   const elegirCuenta = (cuenta: CuentaBanco) => {
     if (!parse) return;
-    void ejecutarParse(completarParse(parse, { cuenta, fiado: false }));
+    ejecutarParse(completarParse(parse, { cuenta, fiado: false }));
+  };
+
+  const elegirOrigen = (fromAccountId: CuentaTransfer) => {
+    if (!parse) return;
+    ejecutarParse(completarParse(parse, { fromAccountId }));
+  };
+
+  const elegirDestino = (toAccountId: CuentaTransfer) => {
+    if (!parse) return;
+    ejecutarParse(completarParse(parse, { toAccountId }));
+  };
+
+  const elegirMonto = (monto: number) => {
+    if (!parse) return;
+    ejecutarParse(completarParse(parse, { monto, fiado: false }));
   };
 
   const deshacer = async () => {
@@ -434,10 +528,19 @@ export function SiriVoiceOrb() {
 
   const activo = fase !== 'reposo';
   const restante = toast ? Math.max(0, Math.ceil((toast.hasta - ahora) / 1000)) : 0;
-  const faltaTipo = Boolean(parse && (!parse.tipo || parse.risk_flags.includes('ambiguedad_tipo') || parse.fiado));
-  const faltaCuenta = Boolean(
-    parse && !faltaTipo && (!parse.cuenta || parse.risk_flags.includes('ambiguedad_cuenta'))
+  const faltaMonto = Boolean(parse && parse.missing_fields.includes('amount'));
+  const esTransfer = parse?.intent === 'TRANSFER';
+  const faltaTipo = Boolean(
+    parse && !esTransfer && !faltaMonto && (!parse.tipo || parse.risk_flags.includes('ambiguedad_tipo') || parse.fiado)
   );
+  const faltaCuenta = Boolean(
+    parse && !esTransfer && !faltaMonto && !faltaTipo && (!parse.cuenta || parse.risk_flags.includes('ambiguedad_cuenta'))
+  );
+  const faltaOrigen = Boolean(parse && esTransfer && !faltaMonto && !parse.fromAccountId);
+  const faltaDestino = Boolean(
+    parse && esTransfer && !faltaMonto && parse.fromAccountId && (!parse.toAccountId || parse.toAccountId === parse.fromAccountId)
+  );
+  const montosChip = parse?.candidatosMonto.length ? parse.candidatosMonto : MONTOS_RAPIDOS;
 
   return (
     <>
@@ -461,7 +564,7 @@ export function SiriVoiceOrb() {
                     ? parcial || 'Escuchando…'
                     : fase === 'permiso'
                       ? 'Micrófono bloqueado'
-                      : fase === 'chips'
+                      : fase === 'vista' || fase === 'chips'
                         ? parcial || 'Confirma el movimiento'
                         : parcial || (fase === 'error' ? 'No se pudo registrar' : 'Listo')}
                 </p>
@@ -471,6 +574,8 @@ export function SiriVoiceOrb() {
                   onClick={() => {
                     if (fase === 'escucha') cerrarEscucha('cancelar');
                     else {
+                      window.clearTimeout(vistaTimerRef.current);
+                      faseRef.current = 'reposo';
                       setFase('reposo');
                       setAviso('');
                       setParse(null);
@@ -490,6 +595,16 @@ export function SiriVoiceOrb() {
                 <p className="mt-2 text-[12px] leading-snug text-[#616161]">{aviso}</p>
               ) : null}
 
+              {fase === 'chips' && faltaMonto ? (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {montosChip.map((monto) => (
+                    <button key={monto} type="button" className="siri-chip" onClick={() => elegirMonto(monto)}>
+                      S/ {monto.toFixed(2)}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+
               {fase === 'chips' && parse?.fiado ? (
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" className="siri-chip" onClick={() => router.push('/pos')}>
@@ -498,7 +613,7 @@ export function SiriVoiceOrb() {
                   <button
                     type="button"
                     className="siri-chip"
-                    onClick={() => parse && void ejecutarParse(completarParse(parse, { fiado: false }))}
+                    onClick={() => parse && ejecutarParse(completarParse(parse, { fiado: false }))}
                   >
                     Es un movimiento
                   </button>
@@ -530,6 +645,36 @@ export function SiriVoiceOrb() {
                 </div>
               ) : null}
 
+              {fase === 'chips' && faltaOrigen ? (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {CUENTAS_TRANSFER_CHIP.map((cuenta) => (
+                    <button
+                      key={`from-${cuenta.id}`}
+                      type="button"
+                      className="siri-chip"
+                      onClick={() => elegirOrigen(cuenta.id)}
+                    >
+                      De {cuenta.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+
+              {fase === 'chips' && faltaDestino ? (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {CUENTAS_TRANSFER_CHIP.filter((cuenta) => cuenta.id !== parse?.fromAccountId).map((cuenta) => (
+                    <button
+                      key={`to-${cuenta.id}`}
+                      type="button"
+                      className="siri-chip"
+                      onClick={() => elegirDestino(cuenta.id)}
+                    >
+                      A {cuenta.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+
               <div className="mt-3 flex items-center justify-end gap-2">
                 {fase === 'escucha' ? (
                   <button
@@ -540,7 +685,7 @@ export function SiriVoiceOrb() {
                   >
                     Ejecutar
                   </button>
-                ) : fase === 'error' || fase === 'permiso' || (fase === 'chips' && parse?.risk_flags.includes('falta_monto')) ? (
+                ) : fase === 'error' || fase === 'permiso' || (fase === 'chips' && faltaMonto && !parse?.candidatosMonto.length) ? (
                   <button type="button" onClick={() => void empezar()} className="siri-ejecutar">
                     Hablar otra vez
                   </button>

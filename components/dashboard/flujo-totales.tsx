@@ -1,8 +1,33 @@
 import { Card, Text } from '@/components/ui';
 import { CUENTAS_BANCO, type SaldosCuentas } from '@/lib/cuentas-banco';
+import type { CuadreCuenta, CuadreCuentas } from '@/lib/flujo/cuadre';
 
 function soles(n: number) {
   return `S/ ${Number(n || 0).toFixed(2)}`;
+}
+
+function BadgesCuadre({ cuadre }: { cuadre?: CuadreCuenta }) {
+  if (!cuadre) return null;
+  const okLibro = cuadre.cuadre === 'CUADRADO';
+  const okCaja = cuadre.conciliacion === 'RECONCILED';
+  return (
+    <div className="mt-2 flex flex-wrap gap-1.5">
+      <span
+        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide ${
+          okLibro ? 'bg-[#E3F1DF] text-[#0C5132]' : 'bg-[#FDECEC] text-[#8E1B1B]'
+        }`}
+      >
+        {cuadre.cuadre}
+      </span>
+      <span
+        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide ${
+          okCaja ? 'bg-[#E8F1FB] text-[#1F4E9A]' : 'bg-[#FFF4D6] text-[#8A6A00]'
+        }`}
+      >
+        {cuadre.conciliacion}
+      </span>
+    </div>
+  );
 }
 
 export function FlujoTotales({
@@ -15,6 +40,7 @@ export function FlujoTotales({
   comisiones,
   fiadosMonto,
   fiadosN,
+  cuadreCuentas,
 }: {
   enCaja: number;
   billeteras?: number;
@@ -25,6 +51,7 @@ export function FlujoTotales({
   comisiones: number;
   fiadosMonto: number;
   fiadosN: number;
+  cuadreCuentas?: CuadreCuentas | null;
 }) {
   return (
     <div className="mb-ds-5 grid max-w-3xl grid-cols-1 gap-3 sm:grid-cols-2">
@@ -64,8 +91,9 @@ export function FlujoTotales({
                   {soles(saldo)}
                 </Text>
                 <Text variant="caption" className="mt-2">
-                  Entradas − salidas − retiros
+                  Ledger {soles(cuadreCuentas?.[cuenta.id]?.ledger ?? saldo)}
                 </Text>
+                <BadgesCuadre cuadre={cuadreCuentas?.[cuenta.id]} />
               </Card>
             );
           })
@@ -94,11 +122,15 @@ export function FlujoTotales({
       <Card className="border-l-4 border-l-[#2C6ECB] p-4">
         <Text variant="caption">Por liquidar · pasarela</Text>
         <Text as="p" variant="title" className="mt-1 text-[28px] font-semibold tabular-nums tracking-[-0.03em] text-[#1F4E9A]">
-          S/ {porLiquidarNeto.toFixed(2)}
+          S/ {(cuadreCuentas?.POR_LIQUIDAR?.ledger ?? porLiquidarNeto).toFixed(2)}
         </Text>
         <Text variant="caption" className="mt-2">
           Neto pendiente · bruto S/ {porLiquidarBruto.toFixed(2)}
         </Text>
+        <Text variant="caption" className="mt-1">
+          Ledger {soles(cuadreCuentas?.POR_LIQUIDAR?.ledger ?? porLiquidarNeto)}
+        </Text>
+        <BadgesCuadre cuadre={cuadreCuentas?.POR_LIQUIDAR} />
       </Card>
       <Card className="border-l-4 border-l-[#8A6A00] p-4">
         <Text variant="caption">Comisiones</Text>

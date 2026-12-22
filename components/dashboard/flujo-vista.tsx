@@ -35,6 +35,7 @@ export function FlujoVista() {
     totales,
     pasarelas,
     cuentas,
+    cuadreCuentas,
     pagosFiltrados,
     subtitulo,
   } = useFlujo();
@@ -84,6 +85,7 @@ export function FlujoVista() {
         comisiones={pasarelas.comisiones}
         fiadosMonto={totales.fiadosMonto}
         fiadosN={totales.fiadosN}
+        cuadreCuentas={cuadreCuentas}
       />
       <FlujoMovimientos filas={filtradas} caja={cajaFiltrada} pagos={pagosFiltrados} loading={loading} />
       {mov ? (

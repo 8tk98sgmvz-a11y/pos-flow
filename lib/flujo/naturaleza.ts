@@ -24,6 +24,8 @@ export function tipoANaturaleza(t: TipoMovUi): Naturaleza {
 export function tituloLimpio(descripcion?: string, fallback = 'Movimiento') {
   const t = String(descripcion || '')
     .replace(/#nat:\w+/g, '')
+    .replace(/#amb:\w+/g, '')
+    .replace(/#xfer:\S+/g, '')
     .replace(/#cat:\S+/g, '')
     .replace(/#cx[cp]:\S+/g, '')
     .trim();

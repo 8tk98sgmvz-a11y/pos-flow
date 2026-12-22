@@ -262,7 +262,9 @@ const SCHEMA = [
     usuario TEXT NOT NULL DEFAULT '',
     "createdAt" TEXT NOT NULL,
     ambito TEXT NOT NULL DEFAULT 'NEGOCIO',
-    "cuentaId" TEXT
+    "cuentaId" TEXT,
+    "idempotencyKey" TEXT NOT NULL DEFAULT '',
+    "transferGroupId" TEXT NOT NULL DEFAULT ''
   )`,
   `CREATE TABLE IF NOT EXISTS journal_lines (
     id TEXT PRIMARY KEY,
@@ -371,7 +373,21 @@ export async function ensureSchema() {
         await client.query(`ALTER TABLE ventas ADD COLUMN IF NOT EXISTS partes TEXT NOT NULL DEFAULT ''`);
         await client.query(`ALTER TABLE arqueos ADD COLUMN IF NOT EXISTS motivo TEXT NOT NULL DEFAULT ''`);
         await client.query(
+          `ALTER TABLE journal_entries ADD COLUMN IF NOT EXISTS "idempotencyKey" TEXT NOT NULL DEFAULT ''`
+        );
+        await client.query(
+          `ALTER TABLE journal_entries ADD COLUMN IF NOT EXISTS "transferGroupId" TEXT NOT NULL DEFAULT ''`
+        );
+        await client.query(
           `CREATE UNIQUE INDEX IF NOT EXISTS journal_entries_cuenta_ref ON journal_entries ("cuentaId", referencia)`
+        );
+        await client.query(
+          `CREATE UNIQUE INDEX IF NOT EXISTS journal_entries_idempotency
+           ON journal_entries ("cuentaId", "idempotencyKey") WHERE "idempotencyKey" <> ''`
+        );
+        await client.query(
+          `CREATE INDEX IF NOT EXISTS journal_entries_transfer_group
+           ON journal_entries ("cuentaId", "transferGroupId")`
         );
         await client.query(
           `CREATE INDEX IF NOT EXISTS journal_lines_entry ON journal_lines (entry_id)`

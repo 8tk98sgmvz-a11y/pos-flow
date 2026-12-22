@@ -8,6 +8,7 @@ import { listarPagos, resumenPasarelas, type PagoVista } from '@/lib/services/pa
 import { leerPendientes } from '@/lib/optimistic';
 import { listarVentas } from '@/lib/ledger';
 import { saldosCuentasVacios, saldosDesdeMovimientos, type SaldosCuentas } from '@/lib/cuentas-banco';
+import type { CuadreCuentas } from '@/lib/flujo/cuadre';
 import { leerCajaPendiente, mezclarCajaPendiente, olvidarCajaConfirmada } from '@/lib/flujo/caja-pendiente';
 import { diaAtras, filtrarPorFecha, filtrarVentas } from './filtrar';
 import { mezclarPendientes } from './mezclar';
@@ -48,6 +49,7 @@ export function useFlujo() {
   const [pagos, setPagos] = useState<PagoVista[]>([]);
   const [libro, setLibro] = useState<PeriodoLibro | null>(null);
   const [cuentasLibro, setCuentasLibro] = useState<SaldosCuentas | null>(null);
+  const [cuadreCuentas, setCuadreCuentas] = useState<CuadreCuentas | null>(null);
   const [loading, setLoading] = useState(true);
   const [tick, setTick] = useState(0);
   const [filtro, setFiltro] = useState<FiltroFlujo>('hoy');
@@ -157,10 +159,12 @@ export function useFlujo() {
         if (!res.ok) return;
         const data = (await res.json()) as {
           periodo?: PeriodoLibro;
-          saldos?: { cuentas?: Partial<SaldosCuentas> };
+          saldos?: { cuentas?: Partial<SaldosCuentas> & { POR_LIQUIDAR?: number } };
+          cuadreCuentas?: CuadreCuentas;
         };
         if (id !== seq) return;
         if (data.periodo) setLibro(data.periodo);
+        if (data.cuadreCuentas) setCuadreCuentas(data.cuadreCuentas);
         if (data.saldos?.cuentas) {
           setCuentasLibro({
             ...saldosCuentasVacios(),
@@ -225,6 +229,7 @@ export function useFlujo() {
     totales: totalesLibro,
     pasarelas: pasarelasLibro,
     cuentas,
+    cuadreCuentas,
     pagos,
     pagosFiltrados,
     subtitulo: subtituloFlujo(loading, totales.movimientos, totales.cobradas, totales.fiadosN),

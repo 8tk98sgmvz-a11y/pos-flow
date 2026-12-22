@@ -31,7 +31,7 @@ export const CUENTAS = {
   COMISIONES: '5400',
 } as const;
 
-export type Ambito = 'NEGOCIO' | 'PERSONAL';
+export type Ambito = 'NEGOCIO' | 'PERSONAL' | 'PUENTE';
 
 export type LineaAsiento = {
   cuenta: string;
@@ -47,6 +47,8 @@ export type AsientoInput = {
   referencia: string;
   usuario?: string;
   ambito?: Ambito;
+  idempotencyKey?: string;
+  transferGroupId?: string;
   lineas: LineaAsiento[];
 };
 
@@ -75,7 +77,7 @@ function fromCents(n: number) {
 
 function cuentaDeCanal(canal?: string) {
   const c = String(canal || 'EFECTIVO').toUpperCase();
-  if (c === 'TARJETA') return CUENTAS.PASARELA;
+  if (c === 'TARJETA' || c === 'POR_LIQUIDAR') return CUENTAS.PASARELA;
   const banco = cuentaBancoDeCanal(c);
   if (banco === 'BCP') return CUENTAS.BCP;
   if (banco === 'BBVA') return CUENTAS.BBVA;
@@ -118,6 +120,14 @@ export function asientoCuadra(lineas: LineaAsiento[]) {
 export async function asentar(tx: DbTx, input: AsientoInput) {
   const referencia = String(input.referencia || '').trim();
   if (!referencia) throw new Error('El asiento necesita referencia');
+  const idempotencyKey = String(input.idempotencyKey || '').trim();
+  if (idempotencyKey) {
+    const repetido = await tx.get<{ id: string }>(
+      `SELECT id FROM journal_entries WHERE "cuentaId" = ? AND "idempotencyKey" = ?`,
+      [input.cuentaId, idempotencyKey]
+    );
+    if (repetido) return repetido.id;
+  }
   const ya = await tx.get<{ id: string }>(
     `SELECT id FROM journal_entries WHERE "cuentaId" = ? AND referencia = ?`,
     [input.cuentaId, referencia]
@@ -135,8 +145,8 @@ export async function asentar(tx: DbTx, input: AsientoInput) {
   const fecha = input.fecha || diaNegocio(createdAt);
   const id = idAsiento(input.cuentaId, referencia);
   await tx.run(
-    `INSERT INTO journal_entries (id, fecha, descripcion, referencia, usuario, "createdAt", ambito, "cuentaId")
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO journal_entries (id, fecha, descripcion, referencia, usuario, "createdAt", ambito, "cuentaId", "idempotencyKey", "transferGroupId")
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO NOTHING`,
     [
       id,
@@ -145,8 +155,10 @@ export async function asentar(tx: DbTx, input: AsientoInput) {
       referencia,
       String(input.usuario || 'tienda').slice(0, 80),
       createdAt,
-      input.ambito === 'PERSONAL' ? 'PERSONAL' : 'NEGOCIO',
+      input.ambito === 'PERSONAL' ? 'PERSONAL' : input.ambito === 'PUENTE' ? 'PUENTE' : 'NEGOCIO',
       input.cuentaId,
+      idempotencyKey,
+      String(input.transferGroupId || '').trim(),
     ]
   );
   const guardado = await tx.get<{ id: string }>(
@@ -181,8 +193,14 @@ export async function revertirAsiento(
   motivo: string,
   cuando?: { fecha?: string; createdAt?: string }
 ) {
-  const original = await tx.get<{ id: string; descripcion: string; ambito: string; fecha: string }>(
-    `SELECT id, descripcion, ambito, fecha FROM journal_entries WHERE "cuentaId" = ? AND referencia = ?`,
+  const original = await tx.get<{
+    id: string;
+    descripcion: string;
+    ambito: string;
+    fecha: string;
+    transferGroupId?: string;
+  }>(
+    `SELECT id, descripcion, ambito, fecha, "transferGroupId" FROM journal_entries WHERE "cuentaId" = ? AND referencia = ?`,
     [cuentaId, referencia]
   );
   if (!original) return null;
@@ -190,6 +208,8 @@ export async function revertirAsiento(
     `SELECT cuenta, debe, haber FROM journal_lines WHERE entry_id = ? AND "cuentaId" = ?`,
     [original.id, cuentaId]
   );
+  const ambito =
+    original.ambito === 'PERSONAL' ? 'PERSONAL' : original.ambito === 'PUENTE' ? 'PUENTE' : 'NEGOCIO';
   return asentar(tx, {
     cuentaId,
     fecha: cuando?.fecha || diaNegocio(cuando?.createdAt),
@@ -197,9 +217,143 @@ export async function revertirAsiento(
     descripcion: motivo || `Reverso · ${original.descripcion}`,
     referencia: `${referencia}:reverso`,
     usuario,
-    ambito: original.ambito === 'PERSONAL' ? 'PERSONAL' : 'NEGOCIO',
+    ambito,
+    transferGroupId: String(original.transferGroupId || ''),
     lineas: lineas.map((l) => ({ cuenta: l.cuenta, debe: Number(l.haber || 0), haber: Number(l.debe || 0) })),
   });
+}
+
+export type CuentaTransferLibro = 'EFECTIVO' | 'BCP' | 'BBVA' | 'INTERBANK' | 'POR_LIQUIDAR';
+
+export function cuentaLedgerDeTransfer(id: string) {
+  const c = String(id || '').toUpperCase();
+  if (c === 'BCP') return CUENTAS.BCP;
+  if (c === 'BBVA') return CUENTAS.BBVA;
+  if (c === 'INTERBANK') return CUENTAS.INTERBANK;
+  if (c === 'POR_LIQUIDAR' || c === 'TARJETA') return CUENTAS.PASARELA;
+  return CUENTAS.CAJA;
+}
+
+export function canalDeTransfer(id: string) {
+  const c = String(id || '').toUpperCase();
+  if (c === 'BCP' || c === 'BBVA' || c === 'INTERBANK' || c === 'POR_LIQUIDAR') return c;
+  return 'EFECTIVO';
+}
+
+async function sumasGrupo(tx: DbTx, cuentaId: string, transferGroupId: string) {
+  const fila = await tx.get<{ debe?: number; haber?: number }>(
+    `SELECT COALESCE(SUM(l.debe), 0) AS debe, COALESCE(SUM(l.haber), 0) AS haber
+     FROM journal_lines l
+     JOIN journal_entries e ON e.id = l.entry_id AND e."cuentaId" = l."cuentaId"
+     WHERE e."cuentaId" = ? AND e."transferGroupId" = ?`,
+    [cuentaId, transferGroupId]
+  );
+  return { debe: cents(Number(fila?.debe || 0)), haber: cents(Number(fila?.haber || 0)) };
+}
+
+/** Transferencia atómica: destino al debe, origen al haber, comisión opcional. */
+export async function asentarTransferencia(
+  tx: DbTx,
+  input: {
+    cuentaId: string;
+    usuario: string;
+    fromAccountId: string;
+    toAccountId: string;
+    amount: number;
+    feeAmount?: number;
+    scope?: Ambito;
+    idempotencyKey: string;
+    transferGroupId: string;
+    createdAt?: string;
+    descripcion?: string;
+  }
+) {
+  const fromAccountId = canalDeTransfer(input.fromAccountId);
+  const toAccountId = canalDeTransfer(input.toAccountId);
+  if (fromAccountId === toAccountId) throw new Error('Origen y destino tienen que ser distintos');
+  const amount = money(Number(input.amount || 0));
+  const fee = money(Number(input.feeAmount || 0));
+  if (amount <= 0) throw new Error('Monto inválido');
+  if (fee < 0) throw new Error('Comisión inválida');
+  const idempotencyKey = String(input.idempotencyKey || '').trim();
+  const transferGroupId = String(input.transferGroupId || '').trim();
+  if (!idempotencyKey || !transferGroupId) throw new Error('Falta la llave de la transferencia');
+
+  const ya = await tx.get<{ id: string; transferGroupId?: string }>(
+    `SELECT id, "transferGroupId" FROM journal_entries WHERE "cuentaId" = ? AND "idempotencyKey" = ?`,
+    [input.cuentaId, idempotencyKey]
+  );
+  if (ya) return { id: ya.id, transferGroupId: String(ya.transferGroupId || transferGroupId), repetido: true };
+
+  const origen = cuentaLedgerDeTransfer(fromAccountId);
+  const destino = cuentaLedgerDeTransfer(toAccountId);
+  const ambito: Ambito = input.scope === 'PERSONAL' ? 'PERSONAL' : input.scope === 'NEGOCIO' ? 'NEGOCIO' : 'PUENTE';
+  const createdAt = input.createdAt || new Date().toISOString();
+  const descripcion = String(input.descripcion || `Transferencia ${fromAccountId} a ${toAccountId}`).slice(0, 240);
+
+  const id = await asentar(tx, {
+    cuentaId: input.cuentaId,
+    createdAt,
+    descripcion,
+    referencia: `transfer:${transferGroupId}:puente`,
+    usuario: input.usuario,
+    ambito,
+    idempotencyKey,
+    transferGroupId,
+    lineas: [
+      { cuenta: destino, debe: amount },
+      { cuenta: origen, haber: amount },
+    ],
+  });
+
+  if (fee > 0) {
+    await asentar(tx, {
+      cuentaId: input.cuentaId,
+      createdAt,
+      descripcion: `Comisión · ${descripcion}`.slice(0, 240),
+      referencia: `transfer:${transferGroupId}:fee`,
+      usuario: input.usuario,
+      ambito,
+      idempotencyKey: `${idempotencyKey}:fee`,
+      transferGroupId,
+      lineas: [
+        { cuenta: CUENTAS.COMISIONES, debe: fee },
+        { cuenta: origen, haber: fee },
+      ],
+    });
+  }
+
+  const sumas = await sumasGrupo(tx, input.cuentaId, transferGroupId);
+  if (!sumas.debe || sumas.debe !== sumas.haber) {
+    throw new Error('La transferencia no cuadra: el debe tiene que ser igual al haber');
+  }
+  return { id, transferGroupId, repetido: false };
+}
+
+export async function revertirGrupoTransferencia(
+  tx: DbTx,
+  cuentaId: string,
+  transferGroupId: string,
+  usuario: string,
+  motivo: string
+) {
+  const grupo = String(transferGroupId || '').trim();
+  if (!grupo) throw new Error('Falta el grupo de la transferencia');
+  const filas = await tx.all<{ referencia: string }>(
+    `SELECT referencia FROM journal_entries
+     WHERE "cuentaId" = ? AND "transferGroupId" = ? AND referencia NOT LIKE '%:reverso'
+     ORDER BY referencia ASC`,
+    [cuentaId, grupo]
+  );
+  if (!filas.length) return null;
+  for (const fila of filas) {
+    await revertirAsiento(tx, cuentaId, fila.referencia, usuario, motivo);
+  }
+  const sumas = await sumasGrupo(tx, cuentaId, grupo);
+  if (sumas.debe !== sumas.haber) {
+    throw new Error('El reverso de la transferencia no cuadra');
+  }
+  return grupo;
 }
 
 type VentaLibro = {
@@ -333,13 +487,16 @@ export async function asentarCaja(
     monto: number;
     canal: string;
     createdAt: string;
+    ambito?: Ambito;
   }
 ) {
   const monto = money(Number(input.monto || 0));
   if (monto <= 0) return null;
+  if (String(input.descripcion || '').includes('#xfer:')) return null;
   const naturaleza = leerNaturaleza(input.descripcion);
   const activo = cuentaDeCanal(input.canal);
   const referencia = `caja:${input.tipo}:${input.id}`;
+  const personal = input.ambito === 'PERSONAL';
   if (input.tipo === 'ingreso' || naturaleza === 'aporte') {
     return asentar(tx, {
       cuentaId: input.cuentaId,
@@ -359,6 +516,20 @@ export async function asentarCaja(
       cuentaId: input.cuentaId,
       createdAt: input.createdAt,
       descripcion: `Retiro · ${input.descripcion}`.slice(0, 240),
+      referencia,
+      usuario: input.usuario,
+      ambito: 'PERSONAL',
+      lineas: [
+        { cuenta: CUENTAS.RETIROS, debe: monto },
+        { cuenta: activo, haber: monto },
+      ],
+    });
+  }
+  if (personal) {
+    return asentar(tx, {
+      cuentaId: input.cuentaId,
+      createdAt: input.createdAt,
+      descripcion: `Salida · ${input.descripcion}`.slice(0, 240),
       referencia,
       usuario: input.usuario,
       ambito: 'PERSONAL',
@@ -775,10 +946,131 @@ export async function leerLibro(cuentaId: string, desde?: string, hasta?: string
         BCP: netoDeudor(saldo(CUENTAS.BCP)),
         BBVA: netoDeudor(saldo(CUENTAS.BBVA)),
         INTERBANK: netoDeudor(saldo(CUENTAS.INTERBANK)),
+        POR_LIQUIDAR: netoDeudor(saldo(CUENTAS.PASARELA)),
       },
     },
+    cuadreCuentas: await cuadrePorCuenta(cuentaId, {
+      EFECTIVO: netoDeudor(saldo(CUENTAS.CAJA)),
+      BCP: netoDeudor(saldo(CUENTAS.BCP)),
+      BBVA: netoDeudor(saldo(CUENTAS.BBVA)),
+      INTERBANK: netoDeudor(saldo(CUENTAS.INTERBANK)),
+      POR_LIQUIDAR: netoDeudor(saldo(CUENTAS.PASARELA)),
+    }),
     ultimoAsiento: asiento,
   };
+}
+
+export type EstadoCuadre = 'CUADRADO' | 'REVISAR';
+export type EstadoConciliacion = 'RECONCILED' | 'UNRECONCILED';
+
+export type CuadreCuenta = {
+  ledger: number;
+  operativo: number;
+  cuadre: EstadoCuadre;
+  conciliacion: EstadoConciliacion;
+};
+
+async function asientosDeCuentaCuadran(cuentaId: string, cuentaLedger: string) {
+  const filas = await all<{ debe?: number; haber?: number }>(
+    `SELECT COALESCE(SUM(l.debe), 0) AS debe, COALESCE(SUM(l.haber), 0) AS haber
+     FROM journal_entries e
+     JOIN journal_lines l ON l.entry_id = e.id AND l."cuentaId" = e."cuentaId"
+     WHERE e."cuentaId" = ?
+       AND EXISTS (
+         SELECT 1 FROM journal_lines x
+         WHERE x.entry_id = e.id AND x."cuentaId" = e."cuentaId" AND x.cuenta = ?
+       )
+     GROUP BY e.id`,
+    [cuentaId, cuentaLedger]
+  );
+  return filas.every((f) => cents(Number(f.debe || 0)) === cents(Number(f.haber || 0)));
+}
+
+async function operativoPorCuenta(cuentaId: string) {
+  const { leerPartes } = await import('@/lib/money');
+  const { cuentaBancoDeCanal, saldosCuentasVacios } = await import('@/lib/cuentas-banco');
+  const saldos = { ...saldosCuentasVacios(), POR_LIQUIDAR: 0 };
+  const ventas = await all<{
+    canal?: string;
+    montoTotal?: number;
+    estado?: string;
+    partes?: string;
+    id?: string;
+  }>(`SELECT id, canal, "montoTotal", estado, partes FROM ventas WHERE "cuentaId" = ?`, [cuentaId]);
+  const pagos = await all<{ ventaId?: string; estado?: string; montoNeto?: number; montoBruto?: number }>(
+    `SELECT "ventaId", estado, "montoNeto", "montoBruto" FROM pagos WHERE "cuentaId" = ?`,
+    [cuentaId]
+  );
+  const cubiertos = new Set(pagos.map((p) => p.ventaId).filter(Boolean));
+  for (const venta of ventas) {
+    const estado = String(venta.estado || '').toUpperCase();
+    if (estado === 'ANULADA' || estado === 'ESPERA_PAGO' || estado === 'CAMBIO') continue;
+    if (String(venta.canal || '').toUpperCase() === 'FIADO') continue;
+    for (const parte of leerPartes(venta.partes, venta.canal, Number(venta.montoTotal || 0))) {
+      if (parte.canal === 'TARJETA') {
+        if (venta.id && cubiertos.has(venta.id)) continue;
+        saldos.POR_LIQUIDAR = money(saldos.POR_LIQUIDAR + parte.monto);
+        continue;
+      }
+      const cuenta = cuentaBancoDeCanal(parte.canal);
+      if (!cuenta) continue;
+      saldos[cuenta] = money(saldos[cuenta] + parte.monto);
+    }
+  }
+  for (const pago of pagos) {
+    const estado = String(pago.estado || '');
+    if (estado === 'failed' || estado === 'refunded' || estado === 'settled') continue;
+    saldos.POR_LIQUIDAR = money(saldos.POR_LIQUIDAR + Number(pago.montoNeto || 0));
+  }
+  const caja = [
+    ...(await all<{ canal?: string; monto?: number }>(
+      `SELECT canal, monto FROM gastos WHERE "cuentaId" = ?`,
+      [cuentaId]
+    )).map((r) => ({ ...r, tipo: 'gasto' as const })),
+    ...(await all<{ canal?: string; monto?: number }>(
+      `SELECT canal, monto FROM ingresos WHERE "cuentaId" = ?`,
+      [cuentaId]
+    )).map((r) => ({ ...r, tipo: 'ingreso' as const })),
+  ];
+  for (const mov of caja) {
+    const canal = String(mov.canal || 'EFECTIVO').toUpperCase();
+    const monto = money(Number(mov.monto || 0));
+    const signo = mov.tipo === 'gasto' ? -1 : 1;
+    if (canal === 'POR_LIQUIDAR' || canal === 'TARJETA') {
+      saldos.POR_LIQUIDAR = money(saldos.POR_LIQUIDAR + signo * monto);
+      continue;
+    }
+    const cuenta = cuentaBancoDeCanal(canal);
+    if (!cuenta) continue;
+    saldos[cuenta] = money(saldos[cuenta] + signo * monto);
+  }
+  return saldos;
+}
+
+async function cuadrePorCuenta(
+  cuentaId: string,
+  ledger: Record<CuentaTransferLibro, number>
+): Promise<Record<CuentaTransferLibro, CuadreCuenta>> {
+  const operativo = await operativoPorCuenta(cuentaId);
+  const mapa: Record<CuentaTransferLibro, string> = {
+    EFECTIVO: CUENTAS.CAJA,
+    BCP: CUENTAS.BCP,
+    BBVA: CUENTAS.BBVA,
+    INTERBANK: CUENTAS.INTERBANK,
+    POR_LIQUIDAR: CUENTAS.PASARELA,
+  };
+  const out = {} as Record<CuentaTransferLibro, CuadreCuenta>;
+  for (const id of Object.keys(mapa) as CuentaTransferLibro[]) {
+    const okLibro = await asientosDeCuentaCuadran(cuentaId, mapa[id]);
+    const conciliado = Math.abs(money(ledger[id] - operativo[id])) < 0.01;
+    out[id] = {
+      ledger: ledger[id],
+      operativo: operativo[id],
+      cuadre: okLibro ? 'CUADRADO' : 'REVISAR',
+      conciliacion: conciliado ? 'RECONCILED' : 'UNRECONCILED',
+    };
+  }
+  return out;
 }
 
 export async function cifrasInicio(cuentaId: string) {
@@ -910,6 +1202,7 @@ async function backfillLibros(cuentaId: string) {
       createdAt: string;
     }>(`SELECT id, descripcion, monto, canal, "createdAt" FROM ingresos WHERE "cuentaId" = ?`, [cuentaId]);
     for (const row of ingresos) {
+      if (String(row.descripcion || '').includes('#xfer:')) continue;
       await asentarCaja(tx, { cuentaId, usuario: 'sistema', tipo: 'ingreso', ...row });
     }
     const gastos = await tx.all<{
@@ -920,6 +1213,7 @@ async function backfillLibros(cuentaId: string) {
       createdAt: string;
     }>(`SELECT id, descripcion, monto, canal, "createdAt" FROM gastos WHERE "cuentaId" = ?`, [cuentaId]);
     for (const row of gastos) {
+      if (String(row.descripcion || '').includes('#xfer:')) continue;
       await asentarCaja(tx, { cuentaId, usuario: 'sistema', tipo: 'gasto', ...row });
     }
 
