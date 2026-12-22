@@ -8,7 +8,7 @@ import { sonarAbrirSelector, sonarTick } from '@/lib/sonido';
 import { MovimientoBolsilloLista } from './MovimientoBolsilloLista';
 
 type Props = {
-  value: CanalGasto;
+  value: CanalGasto | '';
   anclaRef: RefObject<HTMLElement | null>;
   onElegir: (id: CanalGasto) => void;
   onCerrar: () => void;

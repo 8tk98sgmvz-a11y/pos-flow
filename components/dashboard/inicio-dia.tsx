@@ -36,6 +36,8 @@ export function InicioDia({
   entradas,
   salidas,
   saldo,
+  billeteras = 0,
+  porLiquidar = 0,
   cxcTotal = 0,
   cxcN = 0,
 }: {
@@ -43,6 +45,8 @@ export function InicioDia({
   entradas: number;
   salidas: number;
   saldo: number;
+  billeteras?: number;
+  porLiquidar?: number;
   cxcTotal?: number;
   cxcN?: number;
 }) {
@@ -78,8 +82,14 @@ export function InicioDia({
             {salidas.toFixed(2)}
           </span>
         </Kpi>
-        <Kpi label="Saldo caja">
+        <Kpi label="Efectivo en caja">
           <Money value={saldo} size="md" />
+        </Kpi>
+        <Kpi label="Billeteras liquidadas">
+          <Money value={billeteras} size="md" />
+        </Kpi>
+        <Kpi label="Por liquidar · pasarela">
+          <Money value={porLiquidar} size="md" />
         </Kpi>
         <Kpi label="Fiados por cobrar">
           <Link href="/cuentas?tab=cobrar" className="block">

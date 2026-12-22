@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { exigirCuentaId } from '@/lib/cuenta';
 import { all } from '@/lib/db';
+import { completarKardexVentas } from '@/lib/services/server/inventario';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,6 +9,7 @@ export async function GET(request: Request) {
   try {
     const cuentaId = await exigirCuentaId();
     if (cuentaId instanceof NextResponse) return cuentaId;
+    await completarKardexVentas(cuentaId);
     const sku = new URL(request.url).searchParams.get('sku')?.trim().toLowerCase() || '';
     const like = `%${sku}%`;
     const rows = await all(

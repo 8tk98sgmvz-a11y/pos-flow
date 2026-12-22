@@ -11,6 +11,7 @@ const EMPTY: ResumenPnl = {
   gastos: 0,
   utilidadNeta: 0,
   margen: 0,
+  comisiones: 0,
 };
 
 export function useFinanzas() {

@@ -3,6 +3,7 @@ export function metodoPorTecla(key: string) {
   if (key === 'F3') return 'Yape';
   if (key === 'F4') return 'Plin';
   if (key === 'F5') return 'Tarjeta';
+  if (key === 'F6') return 'Transferencia';
   return null;
 }
 

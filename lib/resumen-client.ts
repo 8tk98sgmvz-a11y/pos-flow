@@ -3,6 +3,11 @@ import { diaNegocio, esDigital, esFiado, money } from '@/lib/money';
 
 export type Resumen = {
   cajon: number;
+  efectivoEnCaja: number;
+  billeterasLiquidadas: number;
+  liquidadoPasarela: number;
+  porLiquidarPasarela: number;
+  porCobrarFiado: number;
   digitalHoy: number;
   ventasHoy: number;
   ventasMontoHoy: number;
@@ -26,6 +31,11 @@ export type VentaLigera = {
 
 export const emptyResumen: Resumen = {
   cajon: 0,
+  efectivoEnCaja: 0,
+  billeterasLiquidadas: 0,
+  liquidadoPasarela: 0,
+  porLiquidarPasarela: 0,
+  porCobrarFiado: 0,
   digitalHoy: 0,
   ventasHoy: 0,
   ventasMontoHoy: 0,
@@ -62,9 +72,14 @@ export function aplicarPendientes(base: Resumen, pendientes: VentaLigera[]): Res
     next.ventasHoy += 1;
     next.ventasMontoHoy = money(next.ventasMontoHoy + monto);
     next.entradasHoy = money(next.entradasHoy + monto);
-    if (esDigital(p.canal)) next.digitalHoy = money(next.digitalHoy + monto);
-    else next.cajon = money(next.cajon + monto);
-    next.saldoDisponible = money(next.cajon + next.digitalHoy);
+    if (esDigital(p.canal)) {
+      next.billeterasLiquidadas = money(next.billeterasLiquidadas + monto);
+      next.digitalHoy = money(next.digitalHoy + monto);
+    } else {
+      next.cajon = money(next.cajon + monto);
+      next.efectivoEnCaja = next.cajon;
+    }
+    next.saldoDisponible = money(next.cajon + next.billeterasLiquidadas);
   }
   return next;
 }
@@ -97,6 +112,11 @@ export async function fetchResumen(): Promise<Resumen | null> {
     if (json?.error && json.cajon == null) return null;
     return {
       cajon: Number(json.cajon || 0),
+      efectivoEnCaja: Number(json.efectivoEnCaja ?? json.cajon ?? 0),
+      billeterasLiquidadas: Number(json.billeterasLiquidadas || 0),
+      liquidadoPasarela: Number(json.liquidadoPasarela || 0),
+      porCobrarFiado: Number(json.porCobrarFiado ?? json.cxcTotal ?? 0),
+      porLiquidarPasarela: Number(json.porLiquidarPasarela || 0),
       digitalHoy: Number(json.digitalHoy || 0),
       ventasHoy: Number(json.ventasHoy || 0),
       ventasMontoHoy: Number(json.ventasMontoHoy || 0),

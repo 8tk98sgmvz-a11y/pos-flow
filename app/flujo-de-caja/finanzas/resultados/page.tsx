@@ -1,51 +1,88 @@
 'use client';
 
-import { FlujoShell } from '@/components/dashboard/flujo-shell';
-import { FastBackLink } from '@/components/shell/FastBackLink';
-import { Card, Text } from '@/components/ui';
-import { useFinanzas } from '@/hooks/useFinanzas';
+import { useEffect, useState } from 'react';
+import { FlujoTotales } from '@/components/dashboard/flujo-totales';
+import { EstadosFinancieros, type LibroFinanzas } from '@/components/dashboard/estados-financieros';
+import { FinanzasPantalla } from '@/components/finanzas/finanzas-pantalla';
+import { onLive } from '@/lib/live';
 
-const filas = [
-  { clave: 'ventas' as const, label: 'Ventas cobradas' },
-  { clave: 'costo' as const, label: 'Costo de lo vendido' },
-  { clave: 'utilidadBruta' as const, label: 'Utilidad bruta' },
-  { clave: 'gastos' as const, label: 'Gastos' },
-  { clave: 'utilidadNeta' as const, label: 'Utilidad neta' },
-];
+type LibroVista = LibroFinanzas & {
+  tarjetas: {
+    efectivo: number;
+    billeteras: number;
+    porLiquidar: number;
+    comisiones: number;
+    fiados: number;
+    fiadosN: number;
+    cobradas: number;
+  };
+};
+
+const VACIO: LibroVista = {
+  cuadre: { activo: 0, pasivo: 0, patrimonio: 0, diferencia: 0 },
+  resultados: { ventas: 0, costo: 0, utilidadBruta: 0, gastos: 0, utilidadNeta: 0, otros: 0 },
+  personal: { aportes: 0, retiros: 0 },
+  flujo: { efectivo: 0, billeteras: 0, banco: 0, porLiquidar: 0, neto: 0 },
+  tarjetas: {
+    efectivo: 0,
+    billeteras: 0,
+    porLiquidar: 0,
+    comisiones: 0,
+    fiados: 0,
+    fiadosN: 0,
+    cobradas: 0,
+  },
+};
 
 export default function ResultadosFinanzasPage() {
-  const pnl = useFinanzas();
+  const [libro, setLibro] = useState<LibroVista>(VACIO);
+  const [tab, setTab] = useState<'resultados' | 'flujo'>('resultados');
+
+  useEffect(() => {
+    let seq = 0;
+    let inflight = false;
+    const cargar = async () => {
+      if (inflight) return;
+      inflight = true;
+      const id = ++seq;
+      try {
+        const res = await fetch('/api/ledger', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = (await res.json()) as LibroVista;
+        if (id !== seq || !data?.cuadre || !data?.resultados) return;
+        setLibro({
+          ...VACIO,
+          ...data,
+          tarjetas: { ...VACIO.tarjetas, ...(data.tarjetas || {}) },
+        });
+      } catch {
+        /* ignore */
+      } finally {
+        inflight = false;
+      }
+    };
+    void cargar();
+    const stop = onLive(() => void cargar());
+    const poll = window.setInterval(() => void cargar(), 1500);
+    return () => {
+      stop();
+      window.clearInterval(poll);
+    };
+  }, []);
 
   return (
-    <FlujoShell>
-      <FastBackLink href="/flujo-de-caja/finanzas" className="text-caption text-primary">
-        ← Finanzas
-      </FastBackLink>
-      <Text variant="caption" className="mt-ds-2 mb-ds-4">
-        Lo cobrado, menos el costo y los gastos. El fiado no entra como venta cobrada.
-      </Text>
-      <Card className="max-w-lg p-ds-5">
-        {filas.map((fila) => (
-          <div
-            key={fila.clave}
-            className="flex items-center justify-between py-ds-3 border-b border-[rgb(var(--ds-color-border)_/_var(--ds-border-opacity))] last:border-0"
-          >
-            <Text variant="body">{fila.label}</Text>
-            <Text
-              variant="body"
-              className={`tabular-nums ${fila.clave === 'utilidadNeta' ? 'text-success font-semibold' : ''}`}
-            >
-              {pnl.soles(pnl[fila.clave])}
-            </Text>
-          </div>
-        ))}
-        <div className="flex items-center justify-between pt-ds-3">
-          <Text variant="caption">Margen sobre ventas</Text>
-          <Text variant="headline" className="tabular-nums">
-            {pnl.margen.toFixed(1)}%
-          </Text>
-        </div>
-      </Card>
-    </FlujoShell>
+    <FinanzasPantalla titulo="Resultados">
+      <FlujoTotales
+        enCaja={libro.tarjetas.efectivo}
+        billeteras={libro.tarjetas.billeteras}
+        cobradas={libro.tarjetas.cobradas}
+        porLiquidarNeto={libro.tarjetas.porLiquidar}
+        porLiquidarBruto={libro.tarjetas.porLiquidar}
+        comisiones={libro.tarjetas.comisiones}
+        fiadosMonto={libro.tarjetas.fiados}
+        fiadosN={libro.tarjetas.fiadosN}
+      />
+      <EstadosFinancieros libro={libro} tab={tab} onTab={setTab} />
+    </FinanzasPantalla>
   );
 }

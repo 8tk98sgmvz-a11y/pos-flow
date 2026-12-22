@@ -1,4 +1,5 @@
 import { listarArqueos } from '@/lib/arqueo';
+import { diaNegocio } from '@/lib/money';
 import { totalCxcAbiertas } from '@/lib/cxc';
 import { totalCxpAbiertas } from '@/lib/cxp';
 
@@ -20,8 +21,8 @@ export async function calcularAlertas(): Promise<Alerta[]> {
   const out: Alerta[] = [];
 
   const arqueos = await listarArqueos();
-  const hoy = new Date().toISOString().slice(0, 10);
-  const arqueoHoy = arqueos.find((a) => String(a.createdAt || '').slice(0, 10) === hoy);
+  const hoy = diaNegocio();
+  const arqueoHoy = arqueos.find((a) => diaNegocio(a.createdAt) === hoy);
   const diferenciaHoy = arqueoHoy ? Number(arqueoHoy.diferencia || 0) : null;
 
   if (diferenciaHoy === null) {

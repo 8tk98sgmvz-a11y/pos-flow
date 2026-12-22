@@ -464,6 +464,17 @@ export async function aplicarWebhook(cuentaId: string, proveedorRaw: string, raw
           const { liquidarVentaEspera } = await import('@/lib/services/server/cobro');
           await liquidarVentaEspera(tx, cuentaId, existente.ventaId);
         }
+        if (evento.estado === 'settled') {
+          const { asentarLiquidacionTarjeta } = await import('@/lib/services/server/ledger');
+          const neto = Number(existente.montoNeto || 0);
+          await asentarLiquidacionTarjeta(tx, {
+            cuentaId,
+            usuario: 'pasarela',
+            pagoId: existente.id,
+            neto,
+            createdAt: ahora,
+          });
+        }
         if (evento.estado === 'failed' && existente.ventaId) {
           await tx.run(
             `UPDATE ventas SET estado = 'ANULADA' WHERE id = ? AND "cuentaId" = ? AND upper(estado) = 'ESPERA_PAGO'`,

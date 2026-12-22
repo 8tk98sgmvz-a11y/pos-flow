@@ -9,6 +9,7 @@ import { cargoPagadoPorToken, crearLinkCulqi } from '@/lib/services/pagos/provee
 import { crearSesionIzipay } from '@/lib/services/pagos/proveedores/izipay';
 import { marcarUnidadesVendidasTx, registrarMovimientoInventario } from '@/lib/services/server/inventario';
 import { registrarAuditoria } from '@/lib/services/server/auditoria';
+import { asentarVentaPorId } from '@/lib/services/server/ledger';
 import { aplicarWebhook, configActiva, configDe } from '@/lib/services/server/pagos';
 
 type Linea = {
@@ -244,6 +245,7 @@ export async function liquidarVentaEspera(tx: DbTx, cuentaId: string, ventaId: s
     `UPDATE ventas SET estado = 'PENDING' WHERE id = ? AND "cuentaId" = ? AND upper(estado) = 'ESPERA_PAGO'`,
     [ventaId, cuentaId]
   );
+  await asentarVentaPorId(tx, cuentaId, ventaId, 'pasarela');
   await registrarAuditoria(tx, {
     cuentaId,
     usuario: 'pasarela',

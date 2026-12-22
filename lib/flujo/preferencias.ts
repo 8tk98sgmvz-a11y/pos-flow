@@ -6,7 +6,16 @@ export function leerUltimoBolsillo(fallback: CanalGasto = 'EFECTIVO'): CanalGast
   if (typeof window === 'undefined') return fallback;
   try {
     const raw = String(localStorage.getItem(KEY) || '').toUpperCase();
-    if (raw === 'YAPE' || raw === 'PLIN' || raw === 'BANCO' || raw === 'EFECTIVO' || raw === 'TARJETA') {
+    if (
+      raw === 'YAPE' ||
+      raw === 'PLIN' ||
+      raw === 'BANCO' ||
+      raw === 'EFECTIVO' ||
+      raw === 'TARJETA' ||
+      raw === 'BCP' ||
+      raw === 'BBVA' ||
+      raw === 'INTERBANK'
+    ) {
       return raw;
     }
   } catch {

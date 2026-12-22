@@ -3,7 +3,7 @@ import { toCanal } from './canal';
 
 export type FilaDivision = { metodo: string; monto: string };
 
-const METODOS = ['Efectivo', 'Yape', 'Plin', 'Tarjeta'] as const;
+const METODOS = ['Efectivo', 'Yape', 'Plin', 'Tarjeta', 'Transferencia'] as const;
 
 export function metodosDivision() {
   return METODOS;
@@ -66,6 +66,8 @@ export function etiqueta(canal: string) {
   if (canal === 'YAPE') return 'Yape';
   if (canal === 'PLIN') return 'Plin';
   if (canal === 'TARJETA') return 'Tarjeta';
+  if (canal === 'TRANSFERENCIA') return 'Transferencia';
+  if (canal === 'CCI') return 'CCI';
   if (canal === 'MIXTO') return 'Dividido';
   if (canal === 'DEVOLUCION') return 'Devolución';
   return canal;

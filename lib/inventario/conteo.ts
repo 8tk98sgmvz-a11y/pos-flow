@@ -80,7 +80,7 @@ export async function persistirProducto(p: ProductoConteo, movimiento?: string) 
   return p;
 }
 
-async function guardar(p: ProductoConteo & { movimiento?: string }) {
+async function guardar(p: ProductoConteo & { movimiento?: string; ubicacion?: string }) {
   const res = await fetch('/api/productos', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -131,7 +131,7 @@ export async function crearConCodigo(
     barcode: codigo.trim(),
     imagen: '',
   };
-  await guardar(producto);
+  await guardar({ ...producto, ubicacion });
   return producto;
 }
 

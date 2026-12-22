@@ -23,7 +23,13 @@ export function filtrarPorFecha<T extends { createdAt?: string }>(
     if (filtro === 'hoy') return dia === hoy;
     if (filtro === 'ayer') return dia === ayer;
     if (filtro === 'mes') return dia.slice(0, 7) === mes;
-    if (filtro === 'rango') return Boolean(desde && hasta && dia >= desde && dia <= hasta);
+    if (filtro === 'rango') {
+      const inicio = desde || diaNegocio();
+      const fin = hasta || desde || diaNegocio();
+      const a = inicio <= fin ? inicio : fin;
+      const b = inicio <= fin ? fin : inicio;
+      return dia >= a && dia <= b;
+    }
     return true;
   });
 }

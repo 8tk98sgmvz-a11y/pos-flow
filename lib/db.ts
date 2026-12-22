@@ -254,6 +254,28 @@ const SCHEMA = [
     estado TEXT NOT NULL DEFAULT '',
     "createdAt" TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS journal_entries (
+    id TEXT PRIMARY KEY,
+    fecha TEXT NOT NULL,
+    descripcion TEXT NOT NULL DEFAULT '',
+    referencia TEXT NOT NULL,
+    usuario TEXT NOT NULL DEFAULT '',
+    "createdAt" TEXT NOT NULL,
+    ambito TEXT NOT NULL DEFAULT 'NEGOCIO',
+    "cuentaId" TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS journal_lines (
+    id TEXT PRIMARY KEY,
+    entry_id TEXT NOT NULL,
+    cuenta TEXT NOT NULL,
+    debe DOUBLE PRECISION NOT NULL DEFAULT 0,
+    haber DOUBLE PRECISION NOT NULL DEFAULT 0,
+    "cuentaId" TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS ledger_meta (
+    "cuentaId" TEXT PRIMARY KEY,
+    version INTEGER NOT NULL DEFAULT 1
+  )`,
 ];
 
 const TENANT_TABLES = [
@@ -282,6 +304,8 @@ const TENANT_TABLES = [
   'claves_supervisor',
   'devoluciones',
   'devolucion_items',
+  'journal_entries',
+  'journal_lines',
 ] as const;
 
 let pool: Pool | null = null;
@@ -345,6 +369,19 @@ export async function ensureSchema() {
           `ALTER TABLE ventas ADD COLUMN IF NOT EXISTS ubicacion TEXT NOT NULL DEFAULT 'Tienda'`
         );
         await client.query(`ALTER TABLE ventas ADD COLUMN IF NOT EXISTS partes TEXT NOT NULL DEFAULT ''`);
+        await client.query(`ALTER TABLE arqueos ADD COLUMN IF NOT EXISTS motivo TEXT NOT NULL DEFAULT ''`);
+        await client.query(
+          `CREATE UNIQUE INDEX IF NOT EXISTS journal_entries_cuenta_ref ON journal_entries ("cuentaId", referencia)`
+        );
+        await client.query(
+          `CREATE INDEX IF NOT EXISTS journal_lines_entry ON journal_lines (entry_id)`
+        );
+        await client.query(
+          `CREATE INDEX IF NOT EXISTS journal_lines_cuenta ON journal_lines ("cuentaId", cuenta)`
+        );
+        await client.query(
+          `CREATE INDEX IF NOT EXISTS journal_entries_cuenta_fecha ON journal_entries ("cuentaId", fecha)`
+        );
         await client.query(
           `CREATE INDEX IF NOT EXISTS mov_inv_cuenta_created ON movimientos_inventario ("cuentaId", "createdAt")`
         );

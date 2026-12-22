@@ -3,6 +3,7 @@ import { Button, Input, Text } from '@/components/ui';
 import { PosModal } from './pos-modal';
 
 export function PosProductModal({
+  ubicacion,
   nombre,
   precio,
   costo,
@@ -16,6 +17,7 @@ export function PosProductModal({
   onCancel,
   onSave,
 }: {
+  ubicacion: string;
   nombre: string;
   precio: string;
   costo: string;
@@ -30,9 +32,13 @@ export function PosProductModal({
   onCancel: () => void;
   onSave: () => void;
 }) {
+  const lugar = ubicacion === 'Almacén' ? 'ALMACÉN' : 'TIENDA';
   return (
     <PosModal>
-      <Text as="h2" variant="headline">
+      <p className="text-[11px] font-semibold tracking-[0.04em] text-[#616161]">
+        Registrando en {lugar}
+      </p>
+      <Text as="h2" variant="headline" className="mt-1">
         Nuevo producto
       </Text>
       <div className="space-y-3 mt-4">

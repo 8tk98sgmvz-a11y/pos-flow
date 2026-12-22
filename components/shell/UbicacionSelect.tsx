@@ -24,7 +24,7 @@ export function UbicacionSelect() {
             onClick={() => guardarUbicacion(id)}
             className={`h-8 rounded-[10px] px-2.5 text-[12px] font-semibold tracking-[-0.01em] ${
               activo
-                ? 'bg-white text-[#1A1A1A] shadow-[0_1px_2px_rgba(16,24,40,0.14)]'
+                ? 'bg-[#1A1A1A] text-white shadow-[0_1px_2px_rgba(16,24,40,0.18)]'
                 : 'text-[#616161] hover:text-[#1A1A1A]'
             }`}
           >

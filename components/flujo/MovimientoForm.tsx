@@ -7,34 +7,40 @@ import { fmtDecimales, parseMontoInput } from '@/lib/flujo/monto-fmt';
 import { registrarMovimientoCaja } from '@/lib/services/caja';
 import { TIPOS_MOV, tipoANaturaleza, type TipoMovUi } from '@/lib/flujo/naturaleza';
 import { leerUltimoBolsillo } from '@/lib/flujo/preferencias';
+import type { MovimientoVoz } from '@/lib/flujo/interpretar-voz';
 import { sonarCobro } from '@/lib/sonido';
 import { MovimientoBolsilloCampo } from './MovimientoBolsilloCampo';
 import { MovimientoBolsilloSheet } from './MovimientoBolsilloSheet';
 import { MovimientoMonto } from './MovimientoMonto';
 import { MovimientoSelect } from './MovimientoSelect';
 
-export function MovimientoForm({ onListo }: { onListo: () => void }) {
+export function MovimientoForm({
+  onListo,
+  voz,
+}: {
+  onListo: () => void;
+  voz?: MovimientoVoz | null;
+}) {
   const anclaCuenta = useRef<HTMLDivElement>(null);
   const [abrirCuenta, setAbrirCuenta] = useState(false);
-  const [tipo, setTipo] = useState<TipoMovUi>('salida');
-  const [cuenta, setCuenta] = useState<CanalGasto>('EFECTIVO');
-  const [monto, setMonto] = useState('0.00');
-  const [nota, setNota] = useState('');
+  const [tipo, setTipo] = useState<TipoMovUi | ''>(voz ? voz.tipo : 'salida');
+  const [cuenta, setCuenta] = useState<CanalGasto | ''>(voz ? voz.cuenta : 'EFECTIVO');
+  const [monto, setMonto] = useState(voz?.monto ? fmtDecimales(voz.monto) : '0.00');
+  const [nota, setNota] = useState(voz?.nota || '');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (voz) return;
     setCuenta(bolsilloOk(leerUltimoBolsillo()));
-  }, []);
-
-  const nat = tipoANaturaleza(tipo);
+  }, [voz]);
 
   const guardar = async () => {
-    if (busy) return;
+    if (busy || !tipo || !cuenta) return;
     const valor = parseMontoInput(monto);
     if (valor <= 0) return;
     setBusy(true);
     const ok = await registrarMovimientoCaja({
-      naturaleza: nat,
+      naturaleza: tipoANaturaleza(tipo),
       monto: valor,
       bolsillo: bolsilloOk(cuenta),
       nota,

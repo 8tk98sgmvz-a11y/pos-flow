@@ -19,19 +19,53 @@ export function esCajon(canal?: string) {
 
 export function esDigital(canal?: string) {
   const c = String(canal || '').toUpperCase();
-  return c === 'YAPE' || c === 'PLIN' || c === 'TARJETA' || c === 'BANCO';
+  return (
+    c === 'YAPE' ||
+    c === 'PLIN' ||
+    c === 'TARJETA' ||
+    c === 'BANCO' ||
+    c === 'TRANSFERENCIA' ||
+    c === 'CCI' ||
+    c === 'BCP' ||
+    c === 'BBVA' ||
+    c === 'INTERBANK'
+  );
 }
 
-/** Día de negocio en Lima. La misma venta cae en el mismo día en Resumen, Flujo y POS. */
+/** Instante real. Una fecha sola (YYYY-MM-DD) es el día de Lima, no medianoche UTC. */
+export function instanteNegocio(input?: string | Date | null) {
+  if (input == null || input === '') return new Date();
+  if (input instanceof Date) return Number.isNaN(input.getTime()) ? null : input;
+  const raw = String(input).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return new Date(`${raw}T17:00:00.000Z`);
+  let iso = raw.includes('T') ? raw : raw.replace(' ', 'T');
+  if (!/[zZ]|[+-]\d{2}:?\d{2}$/.test(iso)) iso += 'Z';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** Día de negocio en Lima (UTC-5). La misma venta cae en el mismo día en Resumen, Flujo y POS. */
 export function diaNegocio(input?: string | Date | null) {
-  const d = input ? new Date(input) : new Date();
-  if (Number.isNaN(d.getTime())) return '';
+  const d = instanteNegocio(input);
+  if (!d) return '';
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Lima',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
   }).format(d);
+}
+
+/** Hora de Lima, 0–23, para agrupar el día. */
+export function horaNegocio(input?: string | Date | null) {
+  const d = instanteNegocio(input);
+  if (!d) return -1;
+  const hora = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Lima',
+    hour: 'numeric',
+    hourCycle: 'h23',
+  }).format(d);
+  return Number(hora);
 }
 
 export type CuadreVentas = {
@@ -46,7 +80,7 @@ export type CuadreVentas = {
 
 export type ParteMonto = { canal: string; monto: number };
 
-const CANALES_PARTE = new Set(['EFECTIVO', 'YAPE', 'PLIN', 'TARJETA']);
+const CANALES_PARTE = new Set(['EFECTIVO', 'YAPE', 'PLIN', 'TARJETA', 'TRANSFERENCIA', 'CCI']);
 
 /** Partes de un cobro dividido. Sin partes, la venta cuenta entera en su canal. */
 export function leerPartes(raw: unknown, canal: string | undefined, monto: number): ParteMonto[] {

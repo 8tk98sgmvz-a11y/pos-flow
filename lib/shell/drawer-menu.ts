@@ -31,7 +31,10 @@ export const DRAWER_MAIN: DrawerNode[] = [
   {
     id: 'finanzas',
     label: 'Finanzas',
-    children: ADMIN_FINANZAS_LINKS.map((l) => ({ id: l.id, label: l.label, href: l.href })),
+    children: [
+      { id: 'finanzas-hub', label: 'Finanzas', href: '/flujo-de-caja/finanzas' },
+      ...ADMIN_FINANZAS_LINKS.map((l) => ({ id: l.id, label: l.label, href: l.href })),
+    ],
   },
   {
     id: 'ajustes',

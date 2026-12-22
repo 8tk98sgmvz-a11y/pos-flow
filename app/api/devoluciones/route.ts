@@ -9,6 +9,7 @@ import {
   registrarMovimientoInventario,
 } from '@/lib/services/server/inventario';
 import { registrarPagoEnTx } from '@/lib/services/server/pagos';
+import { asentarAjusteFiado, asentarVentaPorId } from '@/lib/services/server/ledger';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,7 +24,7 @@ type CambioIn = {
   quantity?: number;
 };
 
-const CANALES = new Set(['EFECTIVO', 'YAPE', 'PLIN', 'TARJETA', 'FIADO']);
+const CANALES = new Set(['EFECTIVO', 'YAPE', 'PLIN', 'TARJETA', 'FIADO', 'TRANSFERENCIA', 'CCI']);
 
 export async function POST(request: Request) {
   try {
@@ -254,6 +255,14 @@ export async function POST(request: Request) {
             : neto > 0.009
               ? `Fiado aumentado S/ ${neto.toFixed(2)}. No entra a caja.`
               : mensaje;
+        await asentarAjusteFiado(tx, {
+          cuentaId,
+          usuario,
+          devolucionId: devId,
+          neto,
+          costo: costoNeto,
+          createdAt: ahora,
+        });
       } else if (Math.abs(neto) > 0.009) {
         const estado = neto < 0 ? 'DEVOLUCION' : 'PENDING';
         const descripcion = `${neto < 0 ? 'Devolución' : 'Cambio'} ${ventaId} · ${nombres.join(', ')}`;
@@ -286,6 +295,7 @@ export async function POST(request: Request) {
         if (neto > 0 && canal === 'TARJETA') {
           pago = await registrarPagoEnTx(tx, { cuentaId, ventaId: ajusteId, montoBruto: neto, createdAt: ahora });
         }
+        await asentarVentaPorId(tx, cuentaId, ajusteId, usuario);
         mensaje = mensajeDe(neto, canal);
       }
 
@@ -312,6 +322,7 @@ function mensajeDe(neto: number, canal: string) {
   const monto = Math.abs(neto).toFixed(2);
   if (neto < 0 && canal === 'EFECTIVO') return `Reembolso S/ ${monto} en efectivo. Sale de caja.`;
   if (neto < 0 && (canal === 'YAPE' || canal === 'PLIN')) return `Reembolso S/ ${monto} por ${canal === 'YAPE' ? 'Yape' : 'Plin'}. Sale de caja.`;
+  if (neto < 0 && (canal === 'TRANSFERENCIA' || canal === 'CCI')) return `Reembolso S/ ${monto} por ${canal === 'CCI' ? 'CCI' : 'Transferencia'}. Sale de Interbank.`;
   if (neto < 0 && canal === 'TARJETA') return `Reembolso S/ ${monto} con tarjeta. Baja lo pendiente de liquidar. No sale de caja.`;
   if (neto > 0 && canal === 'TARJETA') return `Diferencia S/ ${monto} con tarjeta. Queda por liquidar.`;
   if (neto > 0 && canal === 'EFECTIVO') return `Diferencia S/ ${monto} en efectivo. Entra a caja.`;

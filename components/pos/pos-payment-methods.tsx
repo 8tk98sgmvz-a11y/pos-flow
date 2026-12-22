@@ -1,4 +1,4 @@
-const METODOS = ['Efectivo', 'Yape', 'Plin', 'Tarjeta'] as const;
+const METODOS = ['Efectivo', 'Yape', 'Plin', 'Tarjeta', 'Transferencia'] as const;
 
 export function PosPaymentMethods({
   metodoPago,

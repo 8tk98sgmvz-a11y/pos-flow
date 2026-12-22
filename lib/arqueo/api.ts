@@ -29,13 +29,25 @@ export async function leerSistema(): Promise<number> {
   }
 }
 
-export async function enviarArqueo(declarado: number): Promise<ResultadoCierre> {
+export async function enviarArqueo(declarado: number, motivo = ''): Promise<ResultadoCierre> {
   const res = await fetch('/api/arqueo', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...encabezadoSupervisor() },
-    body: JSON.stringify({ declarado }),
+    body: JSON.stringify({ declarado, motivo }),
   });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 409 && data.requiereMotivo) {
+    const falta = new Error(data.error || 'Escribe el motivo del descuadre') as Error & {
+      cierre?: ResultadoCierre;
+    };
+    falta.cierre = {
+      declarado: Number(data.declarado || 0),
+      sistema: Number(data.sistema || 0),
+      diferencia: Number(data.diferencia || 0),
+      resultado: data.resultado === 'sobrante' || data.resultado === 'faltante' ? data.resultado : 'exacto',
+    };
+    throw falta;
+  }
   if (!res.ok) throw new Error(data.error || 'No se pudo cerrar la caja');
   const { pingLive } = await import('@/lib/live');
   pingLive();

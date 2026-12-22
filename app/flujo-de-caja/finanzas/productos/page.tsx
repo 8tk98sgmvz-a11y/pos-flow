@@ -35,7 +35,7 @@ export default function DetalleProductosPage() {
     <FlujoShell>
       <div className="pb-24">
         <FastBackLink href="/flujo-de-caja/finanzas" className="text-caption text-primary">
-          ← Finanzas
+          ← Volver
         </FastBackLink>
         <div className="mt-ds-4 rounded-2xl bg-surface ring-1 ring-white/[0.08]">
           <table className="w-full border-separate border-spacing-0 text-footnote text-foreground">

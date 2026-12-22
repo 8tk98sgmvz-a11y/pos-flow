@@ -8,10 +8,10 @@ export function MovimientoBolsilloCampo({
   value,
   onAbrir,
 }: {
-  value: CanalGasto;
+  value: CanalGasto | '';
   onAbrir: () => void;
 }) {
-  const b = bolsilloDe(value);
+  const b = value ? bolsilloDe(value) : null;
 
   return (
     <label className="block">
@@ -19,11 +19,11 @@ export function MovimientoBolsilloCampo({
       <button
         type="button"
         onClick={onAbrir}
-        className={`glass-field bolsillo-campo flex h-12 w-full items-center gap-3 px-3 text-left outline-none ${b.fila}`}
+        className={`glass-field bolsillo-campo flex h-12 w-full items-center gap-3 px-3 text-left outline-none ${b?.fila || ''}`}
       >
-        <BolsilloIcon id={value} size="sm" />
-        <span className="min-w-0 flex-1 truncate text-[15px] font-medium tracking-wide text-foreground">
-          {b.label}
+        {value ? <BolsilloIcon id={value} size="sm" /> : null}
+        <span className={`min-w-0 flex-1 truncate text-[15px] font-medium tracking-wide ${value ? 'text-foreground' : 'text-muted'}`}>
+          {b?.label || 'Elige una cuenta'}
         </span>
         <span aria-hidden className="text-[18px] leading-none text-muted">
           ⌄

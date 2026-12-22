@@ -1,0 +1,109 @@
+import { leerPreferencias } from '@/lib/ajustes/preferencias';
+
+export type FeedbackEvent =
+  | 'scan_success'
+  | 'scan_warning'
+  | 'stock_commit'
+  | 'sale_paid'
+  | 'sale_credit'
+  | 'close_ok'
+  | 'close_mismatch';
+
+let ctx: AudioContext | null = null;
+let armado = false;
+
+function audio() {
+  if (!ctx) ctx = new AudioContext();
+  if (ctx.state === 'suspended') void ctx.resume();
+  return ctx;
+}
+
+/** Safari solo deja sonar si el AudioContext nace dentro de un toque. */
+export function prepararFeedback() {
+  if (typeof window === 'undefined') return;
+  try {
+    audio();
+  } catch {
+    /* el navegador puede bloquear el audio */
+  }
+}
+
+export function armarFeedback() {
+  if (typeof window === 'undefined' || armado) return;
+  armado = true;
+  const abrir = () => prepararFeedback();
+  window.addEventListener('pointerdown', abrir, { passive: true });
+}
+
+function sonidoActivo() {
+  try {
+    return leerPreferencias().sonido;
+  } catch {
+    return true;
+  }
+}
+
+function golpe(
+  ac: AudioContext,
+  cuando: number,
+  freq: number,
+  duracion: number,
+  volumen: number,
+  tipo: OscillatorType = 'triangle'
+) {
+  const osc = ac.createOscillator();
+  const ganancia = ac.createGain();
+  osc.type = tipo;
+  osc.frequency.setValueAtTime(freq, cuando);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(80, freq * 0.55), cuando + duracion);
+  ganancia.gain.setValueAtTime(0.0001, cuando);
+  ganancia.gain.exponentialRampToValueAtTime(volumen, cuando + 0.004);
+  ganancia.gain.exponentialRampToValueAtTime(0.0001, cuando + duracion);
+  osc.connect(ganancia);
+  ganancia.connect(ac.destination);
+  osc.start(cuando);
+  osc.stop(cuando + duracion + 0.01);
+}
+
+function vibrar(patron: number | number[]) {
+  if (typeof navigator.vibrate === 'function') navigator.vibrate(patron);
+}
+
+function flash(evento: FeedbackEvent) {
+  const root = document.documentElement;
+  root.dataset.feedback = evento;
+  window.setTimeout(() => {
+    if (root.dataset.feedback === evento) delete root.dataset.feedback;
+  }, 180);
+}
+
+/** Clic, golpe o alerta. No suena en la navegación: solo lo llaman las acciones de caja e inventario. */
+export function triggerFeedback(evento: FeedbackEvent) {
+  if (typeof window === 'undefined') return;
+  flash(evento);
+  const alerta = evento === 'scan_warning' || evento === 'sale_credit' || evento === 'close_mismatch';
+  vibrar(alerta ? [18, 40, 18] : evento === 'stock_commit' ? [28] : [12]);
+  if (!sonidoActivo()) return;
+  try {
+    const ac = audio();
+    const t = ac.currentTime;
+    if (evento === 'scan_success') golpe(ac, t, 2100, 0.018, 0.09, 'square');
+    else if (evento === 'scan_warning') {
+      golpe(ac, t, 420, 0.04, 0.08, 'square');
+      golpe(ac, t + 0.07, 420, 0.04, 0.08, 'square');
+    } else if (evento === 'stock_commit') golpe(ac, t, 140, 0.09, 0.12, 'sine');
+    else if (evento === 'sale_paid') {
+      golpe(ac, t, 660, 0.06, 0.06, 'sine');
+      golpe(ac, t + 0.05, 880, 0.08, 0.05, 'sine');
+    } else if (evento === 'sale_credit') {
+      golpe(ac, t, 520, 0.07, 0.06, 'triangle');
+      golpe(ac, t + 0.09, 390, 0.1, 0.05, 'triangle');
+    } else if (evento === 'close_ok') golpe(ac, t, 740, 0.08, 0.06, 'sine');
+    else {
+      golpe(ac, t, 280, 0.06, 0.09, 'square');
+      golpe(ac, t + 0.09, 220, 0.08, 0.09, 'square');
+    }
+  } catch {
+    /* sin audio */
+  }
+}

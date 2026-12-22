@@ -103,8 +103,13 @@ export function PosScreen() {
           <Button variant="secondary" className="h-9 shrink-0 whitespace-nowrap px-3 text-xs" onClick={() => setEscaner(true)}>
             Escanear
           </Button>
-          <Button variant="secondary" className="h-9 shrink-0 whitespace-nowrap px-3 text-xs" onClick={() => pos.setIsModalOpen(true)}>
-            + Producto
+          <Button
+            variant="secondary"
+            className="inline-flex h-9 shrink-0 flex-col items-center justify-center whitespace-nowrap px-3 text-xs leading-none"
+            onClick={() => pos.setIsModalOpen(true)}
+          >
+            <span>+ Producto</span>
+            <span className="mt-0.5 text-[10px] font-medium text-[#616161]">{pos.ubicacion}</span>
           </Button>
         </div>
       }
@@ -164,7 +169,12 @@ export function PosScreen() {
           pidePagador={
             pos.dividido
               ? pos.division.partes.some((p) => p.canal !== 'EFECTIVO')
-              : (pos.metodoPago === 'Yape' || pos.metodoPago === 'Plin' || pos.metodoPago === 'Tarjeta') && !pos.cobraConLink
+              : (pos.metodoPago === 'Yape' ||
+                  pos.metodoPago === 'Plin' ||
+                  pos.metodoPago === 'Tarjeta' ||
+                  pos.metodoPago === 'Transferencia' ||
+                  pos.metodoPago === 'CCI') &&
+                !pos.cobraConLink
           }
           showReprint={pos.showReprint}
           onReprint={pos.reprint}
@@ -199,6 +209,7 @@ export function PosScreen() {
 
       {pos.isModalOpen && (
         <PosProductModal
+          ubicacion={pos.ubicacion}
           nombre={pos.nombre}
           precio={pos.precio}
           costo={pos.costo}

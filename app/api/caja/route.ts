@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { exigirCuentaId } from '@/lib/cuenta';
-import { all, run } from '@/lib/db';
+import { cuentaActual, exigirCuentaId } from '@/lib/cuenta';
+import { all, transaction } from '@/lib/db';
+import { asentarCaja } from '@/lib/services/server/ledger';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,6 +41,8 @@ export async function POST(request: Request) {
   try {
     const cuentaId = await exigirCuentaId();
     if (cuentaId instanceof NextResponse) return cuentaId;
+    const sesion = await cuentaActual();
+    const usuario = String(sesion?.correo || sesion?.nombre || 'tienda');
     const body = await request.json();
     const tipo = String(body.tipo || '').toLowerCase();
     const id = body.id || `${tipo}-${Date.now()}`;
@@ -51,6 +54,9 @@ export async function POST(request: Request) {
     if (monto <= 0) {
       return NextResponse.json({ ok: false, error: 'Monto inválido' }, { status: 400 });
     }
+    if (tipo !== 'gasto' && tipo !== 'ingreso') {
+      return NextResponse.json({ ok: false, error: 'Tipo debe ser gasto o ingreso' }, { status: 400 });
+    }
 
     const upsert = `INSERT INTO %TABLE% (id, descripcion, monto, canal, "createdAt", "cuentaId")
       VALUES (?, ?, ?, ?, ?, ?)
@@ -61,13 +67,26 @@ export async function POST(request: Request) {
         "createdAt" = EXCLUDED."createdAt"
       WHERE %TABLE%."cuentaId" = EXCLUDED."cuentaId"`;
 
-    if (tipo === 'gasto') {
-      await run(upsert.replaceAll('%TABLE%', 'gastos'), [id, descripcion, monto, canal, createdAt, cuentaId]);
-    } else if (tipo === 'ingreso') {
-      await run(upsert.replaceAll('%TABLE%', 'ingresos'), [id, descripcion, monto, canal, createdAt, cuentaId]);
-    } else {
-      return NextResponse.json({ ok: false, error: 'Tipo debe ser gasto o ingreso' }, { status: 400 });
-    }
+    await transaction(async (tx) => {
+      await tx.run(upsert.replaceAll('%TABLE%', tipo === 'gasto' ? 'gastos' : 'ingresos'), [
+        id,
+        descripcion,
+        monto,
+        canal,
+        createdAt,
+        cuentaId,
+      ]);
+      await asentarCaja(tx, {
+        cuentaId,
+        usuario,
+        tipo,
+        id: String(id),
+        descripcion,
+        monto,
+        canal,
+        createdAt,
+      });
+    });
 
     return NextResponse.json({ ok: true, id });
   } catch (e) {

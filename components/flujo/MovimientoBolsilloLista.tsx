@@ -1,27 +1,20 @@
 'use client';
 
-import { useState } from 'react';
 import type { CanalGasto } from '@/lib/caja';
 import { BOLSILLOS_MOV } from '@/lib/flujo/bolsillos';
 import { BolsilloIcon } from './BolsilloIcon';
-
-const VISIBLES = 3;
 
 export function MovimientoBolsilloLista({
   value,
   onElegir,
 }: {
-  value: CanalGasto;
+  value: CanalGasto | '';
   onElegir: (id: CanalGasto) => void;
 }) {
-  const [mas, setMas] = useState(false);
-  const lista = mas ? BOLSILLOS_MOV : BOLSILLOS_MOV.slice(0, VISIBLES);
-  const hayMas = BOLSILLOS_MOV.length > VISIBLES && !mas;
-
   return (
     <div>
       <div className="divide-y divide-[#E3E3E3]">
-        {lista.map((b) => {
+        {BOLSILLOS_MOV.map((b) => {
           const activo = b.id === value;
           return (
             <button
@@ -49,15 +42,6 @@ export function MovimientoBolsilloLista({
           );
         })}
       </div>
-      {hayMas ? (
-        <button
-          type="button"
-          onClick={() => setMas(true)}
-          className="w-full border-t border-[#E3E3E3] px-4 py-3 text-center text-[13px] font-medium text-[#1A1A1A]"
-        >
-          Ver más cuentas
-        </button>
-      ) : null}
     </div>
   );
 }

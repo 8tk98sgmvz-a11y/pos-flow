@@ -82,12 +82,11 @@ export const ADMIN_PRODUCTOS_LINKS = [
 ] as const;
 
 export const ADMIN_FINANZAS_LINKS = [
-  { id: 'resumen', label: 'Resumen P&L', href: '/flujo-de-caja/finanzas' },
-  { id: 'flujo', label: 'Flujo de Caja', href: '/flujo-de-caja' },
-  { id: 'arqueo', label: 'Arqueo / Cierres', href: '/arqueo' },
-  { id: 'margen', label: 'Márgenes', href: '/flujo-de-caja/finanzas/margen' },
-  { id: 'resultados', label: 'Resultados detallados', href: '/flujo-de-caja/finanzas/resultados' },
-  { id: 'productos', label: 'Por producto', href: '/flujo-de-caja/finanzas/productos' },
+  { id: 'resultados', label: 'Resultados', href: '/flujo-de-caja/finanzas/resultados' },
+  { id: 'margen', label: 'Margen de Contribución', href: '/flujo-de-caja/finanzas/margen' },
+  { id: 'equilibrio', label: 'Punto de Equilibrio', href: '/flujo-de-caja/finanzas/equilibrio' },
+  { id: 'ratios', label: 'Ratios', href: '/flujo-de-caja/finanzas/ratios' },
+  { id: 'inventario', label: 'Inventario', href: '/flujo-de-caja/finanzas/inventario' },
 ] as const;
 
 /** Subsecciones de Ajustes. El query `seccion` tiene que existir en la página. */

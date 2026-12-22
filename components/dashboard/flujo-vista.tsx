@@ -5,6 +5,8 @@ import { FlujoDateRange } from '@/components/dashboard/flujo-date-range';
 import { FlujoPageHeader } from '@/components/dashboard/flujo-page-header';
 import { FlujoShell } from '@/components/dashboard/flujo-shell';
 import { MovimientoSheet } from '@/components/flujo/MovimientoSheet';
+import { VozMovimientoBoton } from '@/components/flujo/VozMovimientoBoton';
+import type { MovimientoVoz } from '@/lib/flujo/interpretar-voz';
 import { ButtonLink, GlassPillGroup } from '@/components/ui';
 import { useFlujo } from '@/lib/flujo/use-flujo';
 import type { FiltroFlujo } from '@/lib/flujo/tipos';
@@ -33,10 +35,12 @@ export function FlujoVista() {
     cajaFiltrada,
     totales,
     pasarelas,
+    cuentas,
     pagosFiltrados,
     subtitulo,
   } = useFlujo();
   const [mov, setMov] = useState(false);
+  const [voz, setVoz] = useState<MovimientoVoz | null>(null);
 
   return (
     <FlujoShell
@@ -45,10 +49,19 @@ export function FlujoVista() {
           <ButtonLink href="/flujo-de-caja/finanzas" variant="ghost" className="h-8 px-ds-3 text-caption">
             Finanzas
           </ButtonLink>
+          <VozMovimientoBoton
+            onFrase={(frase) => {
+              setVoz(frase);
+              setMov(true);
+            }}
+          />
           <button
             type="button"
             aria-label="Nuevo movimiento"
-            onClick={() => setMov(true)}
+            onClick={() => {
+              setVoz(null);
+              setMov(true);
+            }}
             className="glass-button flex h-10 w-10 items-center justify-center p-0 text-[22px] leading-none text-[#008060]"
           >
             +
@@ -71,7 +84,9 @@ export function FlujoVista() {
       )}
 
       <FlujoTotales
-        enCaja={pasarelas.enCaja}
+        enCaja={pasarelas.efectivoEnCaja}
+        billeteras={pasarelas.billeterasLiquidadas}
+        cuentas={cuentas}
         cobradas={totales.cobradas}
         porLiquidarNeto={pasarelas.porLiquidarNeto}
         porLiquidarBruto={pasarelas.porLiquidarBruto}
@@ -82,6 +97,7 @@ export function FlujoVista() {
       <FlujoMovimientos filas={filtradas} caja={cajaFiltrada} pagos={pagosFiltrados} loading={loading} />
       {mov ? (
         <MovimientoSheet
+          voz={voz}
           onCerrar={() => setMov(false)}
           onListo={() => pingLive()}
         />

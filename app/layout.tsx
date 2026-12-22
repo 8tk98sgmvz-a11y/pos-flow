@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
+import { FeedbackBoot } from "@/components/feedback-boot";
 import GuardarServidor from "@/components/GuardarServidor";
 import { RouteBoundary } from "@/components/route-boundary";
 import { StoreProvider } from "@/lib/store";
@@ -30,6 +31,7 @@ export default function RootLayout({
     <html lang="es" className={`bg-background ${inter.variable} ${jetbrains.variable}`}>
       <body className="min-h-screen bg-background font-sans text-foreground antialiased">
         <StoreProvider>
+          <FeedbackBoot />
           <GuardarServidor />
           <RouteBoundary>{children}</RouteBoundary>
         </StoreProvider>

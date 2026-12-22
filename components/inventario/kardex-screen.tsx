@@ -33,7 +33,7 @@ export function KardexScreen() {
 
   const visibles = rows.filter((row) => {
     if (lugar === 'Todos') return true;
-    return row.origen === lugar || row.destino === lugar;
+    return mismoLugar(row.origen, lugar) || mismoLugar(row.destino, lugar);
   });
 
   return (
@@ -80,6 +80,12 @@ export function KardexScreen() {
       </div>
     </div>
   );
+}
+
+function mismoLugar(valor: string, lugar: 'Tienda' | 'Almacén') {
+  const texto = String(valor || '').toLowerCase();
+  if (lugar === 'Almacén') return texto.includes('almac');
+  return texto.includes('tienda');
 }
 
 function cuando(iso: string) {

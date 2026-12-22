@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArqueoShell } from '@/components/dashboard/arqueo-shell';
 import { ClaveSupervisor } from '@/components/supervisor/clave-supervisor';
 import { Button, Card, Input, Text } from '@/components/ui';
 import { soles } from '@/lib/arqueo/formato';
 import { useArqueo } from '@/lib/arqueo/use-arqueo';
+import { triggerFeedback } from '@/lib/feedback';
 import { leerClaveSupervisor, supervisorActiva } from '@/lib/supervisor';
 
 export default function ArqueoPage() {
@@ -19,6 +20,11 @@ export default function ArqueoPage() {
     }
     await caja.guardar();
   }
+
+  useEffect(() => {
+    if (!caja.resultado) return;
+    triggerFeedback(caja.resultado.diferencia === 0 ? 'close_ok' : 'close_mismatch');
+  }, [caja.resultado]);
 
   const texto =
     caja.resultado?.resultado === 'sobrante'
@@ -40,13 +46,21 @@ export default function ArqueoPage() {
           className="mt-3 h-14 text-[28px] font-semibold tabular-nums"
           autoFocus
         />
-        <Button variant="primary" className="mt-3 h-12 w-full text-[15px] font-semibold" onClick={() => void cerrar()}>
-          Confirmar conteo
+        <Button variant="primary" className="feedback-hit mt-3 h-12 w-full text-[15px] font-semibold" onClick={() => void cerrar()}>
+          {caja.bloqueado ? 'Guardar con motivo' : 'Confirmar conteo'}
         </Button>
+        {caja.bloqueado ? (
+          <Input
+            value={caja.motivo}
+            onChange={(e) => caja.setMotivo(e.target.value)}
+            placeholder="Motivo del descuadre"
+            className="mt-3 h-12"
+          />
+        ) : null}
         {caja.error ? <p className="mt-2 text-[13px] text-[#8A6A00]">{caja.error}</p> : null}
       </Card>
       {caja.resultado ? (
-        <Card className="mt-3 max-w-md p-4">
+        <Card className={`mt-3 max-w-md p-4 ${caja.bloqueado ? 'border-[#d92d20]' : ''}`}>
           <p className="text-[13px] text-[#616161]">Resultado</p>
           <p className="mt-1 text-[28px] font-semibold tracking-[-0.03em]">{texto}</p>
           <p className="mt-2 text-[14px] tabular-nums text-[#1A1A1A]">Contado {soles(caja.resultado.declarado)}</p>

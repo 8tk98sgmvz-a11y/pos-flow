@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, ty
 import { onLive, pingLive } from '@/lib/live';
 import { anotarPendiente, quitarPendiente } from '@/lib/optimistic';
 import { isolateAsync } from '@/lib/isolate';
-import { sonarCobro } from '@/lib/sonido';
+import { triggerFeedback } from '@/lib/feedback';
 import { runAfterSale } from '@/lib/pos-after-sale';
 import {
   calcularLiquidacion,
@@ -33,6 +33,7 @@ import { calcularDivision, textoPartes, type FilaDivision } from './partes';
 import { efectivoCorto, recibidoDe, vueltoDe } from './efectivo';
 import { filtrarProductos } from './filtrar';
 import { cargarProductos, guardarProducto } from './productos';
+import { mismoProducto } from '@/lib/clave-producto';
 import { imprimirTicket } from './ticket';
 import type { ItemCarrito, ProductoPos, TicketSnap, VentaHoy } from './tipos';
 import { anularVenta, listarVentasHoy } from './venta';
@@ -166,7 +167,7 @@ export function usePos() {
     lastTicket.current = snap;
     setCarrito([]);
     setRecibido('');
-    sonarCobro();
+    triggerFeedback('sale_paid');
     setToast(`Pagado S/ ${link.montoBruto.toFixed(2)} · neto S/ ${link.montoNeto.toFixed(2)}`);
     void recargar();
     void recargarVentas();
@@ -206,6 +207,7 @@ export function usePos() {
     () => productos.map((p) => verEnUbicacion(p, ubicacion)),
     [productos, ubicacion]
   );
+  const guardandoProducto = useRef(false);
   const productosFiltrados = filtrarProductos(productosVisibles, searchTerm);
 
   const addToCart = (prod: ProductoPos) => {
@@ -336,25 +338,40 @@ export function usePos() {
       setToast('Nombre y precio son obligatorios');
       return;
     }
+    if (guardandoProducto.current) return;
+    guardandoProducto.current = true;
     const qty = Number(stock || 0);
+    const existente = productos.find((p) =>
+      mismoProducto(p, { nombre: nombre.trim(), sku: sku.trim() })
+    );
+    const stockTienda =
+      ubicacion === 'Almacén' ? Number(existente?.stockTienda ?? existente?.stock ?? 0) : qty;
+    const stockAlmacen = ubicacion === 'Almacén' ? qty : Number(existente?.stockAlmacen || 0);
     const row: ProductoPos = {
-      id: `${Date.now()}`,
+      id: existente?.id || `${Date.now()}`,
       nombre: nombre.trim(),
       precio: Number(precio || 0),
       costo: Number(costo || 0),
-      stock: qty,
-      stockTienda: ubicacion === 'Almacén' ? 0 : qty,
-      stockAlmacen: ubicacion === 'Almacén' ? qty : 0,
-      sku: sku.trim(),
-      imagen,
+      stock: ubicacion === 'Almacén' ? stockAlmacen : stockTienda,
+      stockTienda,
+      stockAlmacen,
+      sku: sku.trim() || existente?.sku || '',
+      barcode: existente?.barcode,
+      imagen: imagen || existente?.imagen || '',
     };
     try {
-      await guardarProducto(row, { ajuste: true });
+      const id = await guardarProducto(row, { ajuste: true, ubicacion });
+      const guardado = { ...row, id };
+      setProductos((prev) => {
+        const sinDup = prev.filter((p) => p.id !== guardado.id && !mismoProducto(p, guardado));
+        return [guardado, ...sinDup];
+      });
     } catch (e) {
       setToast(e instanceof Error ? e.message : 'No se pudo guardar');
       return;
+    } finally {
+      guardandoProducto.current = false;
     }
-    setProductos([row, ...productos]);
     setIsModalOpen(false);
     setNombre('');
     setPrecio('');
@@ -362,7 +379,7 @@ export function usePos() {
     setStock('');
     setSku('');
     setImagen('');
-    setToast('Producto guardado');
+    setToast(existente ? 'Stock actualizado' : 'Producto guardado');
     pingLive();
   };
 
@@ -463,7 +480,7 @@ export function usePos() {
       cliente,
       partes: partes ? JSON.stringify(partes) : undefined,
     });
-    sonarCobro();
+    triggerFeedback('sale_paid');
     setToast(`Cobrado S/ ${total.toFixed(2)}`);
 
     try {
@@ -542,6 +559,7 @@ export function usePos() {
       canal: 'FIADO',
       descripcion: `FIADO ${cliente}`,
     });
+    triggerFeedback('sale_credit');
     setToast('Fiado registrado · no entra a caja');
 
     try {

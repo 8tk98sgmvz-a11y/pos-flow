@@ -1,3 +1,5 @@
+import { diaNegocio } from '@/lib/money';
+
 export type ArqueoCierre = {
   id: string;
   createdAt: string;
@@ -20,6 +22,6 @@ export function diferenciaArqueo(contado: number, sistema: number) {
 }
 
 export function debeMostrarSistema(ultimo: ArqueoCierre | null) {
-  const day = new Date().toISOString().slice(0, 10);
-  return Boolean(ultimo && ultimo.diferencia !== 0 && String(ultimo.createdAt).slice(0, 10) === day);
+  const day = diaNegocio();
+  return Boolean(ultimo && ultimo.diferencia !== 0 && diaNegocio(ultimo.createdAt) === day);
 }

@@ -1,6 +1,9 @@
 export function fechaFlujo(createdAt?: string) {
   if (!createdAt) return '—';
-  return new Date(createdAt).toLocaleString('es-PE', {
+  const d = new Date(createdAt);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('es-PE', {
+    timeZone: 'America/Lima',
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',

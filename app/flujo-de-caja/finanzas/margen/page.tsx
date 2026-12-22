@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { FlujoShell } from '@/components/dashboard/flujo-shell';
-import { FastBackLink } from '@/components/shell/FastBackLink';
+import { FinanzasPantalla } from '@/components/finanzas/finanzas-pantalla';
 import { Badge, Card, Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow, Text } from '@/components/ui';
 import { listarProductosFinanza, type ProductoFinanza } from '@/lib/finanzas/productos';
 import { readPnlCache, resumenPnl, soles, type ResumenPnl } from '@/lib/pnl';
@@ -26,11 +25,8 @@ export default function MargenFinanzasPage() {
   }, []);
 
   return (
-    <FlujoShell>
-      <FastBackLink href="/flujo-de-caja/finanzas" className="text-caption text-primary">
-        ← Finanzas
-      </FastBackLink>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-ds-3 max-w-xl mt-ds-4 mb-ds-4">
+    <FinanzasPantalla titulo="Margen de Contribución">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-ds-3 max-w-xl mb-ds-4">
         <Card className="p-ds-5">
           <Text variant="caption">Margen del negocio</Text>
           <Text variant="title" className="mt-ds-2">
@@ -68,6 +64,6 @@ export default function MargenFinanzasPage() {
           ))}
         </TableBody>
       </Table>
-    </FlujoShell>
+    </FinanzasPantalla>
   );
 }

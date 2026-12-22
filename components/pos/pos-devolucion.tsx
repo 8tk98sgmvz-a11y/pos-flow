@@ -5,7 +5,7 @@ import { leerTicket, registrarDevolucion, type TicketDetalle } from '@/lib/pos/d
 import type { ProductoPos, VentaHoy } from '@/lib/pos/tipos';
 import { etiqueta } from '@/lib/pos/partes';
 
-const CANALES = ['EFECTIVO', 'YAPE', 'PLIN', 'TARJETA'] as const;
+const CANALES = ['EFECTIVO', 'YAPE', 'PLIN', 'TARJETA', 'TRANSFERENCIA', 'CCI'] as const;
 
 export function PosDevolucion({
   ventas,
@@ -210,7 +210,7 @@ export function PosDevolucion({
                 ))}
               </div>
               {ticket.canal !== 'FIADO' ? (
-                <div className="grid grid-cols-4 gap-1.5">
+                <div className="grid grid-cols-3 gap-1.5">
                   {CANALES.map((c) => (
                     <button
                       key={c}

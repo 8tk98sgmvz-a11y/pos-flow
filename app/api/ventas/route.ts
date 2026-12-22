@@ -10,6 +10,7 @@ import {
   marcarUnidadesVendidasTx,
   registrarMovimientoInventario,
 } from '@/lib/services/server/inventario';
+import { asentarVentaPorId, revertirAsiento } from '@/lib/services/server/ledger';
 
 export const dynamic = 'force-dynamic';
 
@@ -226,6 +227,7 @@ export async function POST(request: Request) {
           ? await registrarPagoEnTx(tx, { cuentaId, ventaId: id, montoBruto: montoTarjeta, createdAt })
           : null;
 
+      await asentarVentaPorId(tx, cuentaId, id, usuario, Boolean(tarjetaCodigo));
       await registrarAuditoria(tx, {
         cuentaId,
         usuario,
@@ -315,6 +317,7 @@ export async function PATCH(request: Request) {
             [new Date().toISOString(), id, cuentaId]
           );
         }
+        await revertirAsiento(tx, cuentaId, `venta:${id}`, usuario, `Anulación ${id}`);
         await registrarAuditoria(tx, {
           cuentaId,
           usuario,

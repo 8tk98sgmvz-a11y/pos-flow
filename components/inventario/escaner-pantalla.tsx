@@ -28,7 +28,8 @@ import {
 } from '@/lib/inventario/sesion-escaner';
 import type { UbicacionActiva } from '@/lib/inventario/ubicacion';
 import { crearTransferencia } from '@/lib/transferencias';
-import { prepararSonido, sonarEscaneo } from '@/lib/sonido';
+import { prepararFeedback, triggerFeedback } from '@/lib/feedback';
+import { prepararSonido } from '@/lib/sonido';
 import { guardarUbicacion, useUbicacion } from '@/lib/shell/ubicacion';
 
 const COOLDOWN_MS = 1200;
@@ -200,7 +201,7 @@ export function EscanerPantalla({
 
   function pulso(codigo: string) {
     prepararSonido();
-    sonarEscaneo();
+    prepararFeedback();
     setGolpe(codigo);
     window.setTimeout(() => setGolpe((actual) => (actual === codigo ? '' : actual)), 700);
     try {
@@ -260,18 +261,22 @@ export function EscanerPantalla({
         setDesconocido(lectura.codigo);
         setFormulario(null);
         setAviso('');
+        triggerFeedback('scan_warning');
         return;
       }
       setAviso(lectura.texto);
+      triggerFeedback('scan_warning');
       return;
     }
     if ('pideSerie' in lectura) {
       setEsperando(lectura.pideSerie);
       setDesconocido(null);
       setAviso(lectura.texto);
+      triggerFeedback('scan_success');
       return;
     }
     aceptar(lectura.producto, lectura.aporte, lectura.texto);
+    triggerFeedback('scan_success');
   }
 
   encolarRef.current = encolar;
@@ -334,7 +339,7 @@ export function EscanerPantalla({
   }
 
   async function confirmar() {
-    if (!lineas.length) return;
+    if (!lineas.length || desconocido || esperando) return;
     setBusy(true);
     setAviso('');
     try {
@@ -363,6 +368,7 @@ export function EscanerPantalla({
         }
         setLineas([]);
         setAviso('Ingreso confirmado.');
+        triggerFeedback('stock_commit');
         return;
       }
       if (modo === 'conteo') {
@@ -397,6 +403,7 @@ export function EscanerPantalla({
       }
       setLineas([]);
       setAviso(`Traslado listo · ${ubicacion} → ${destino}`);
+      triggerFeedback('stock_commit');
     } catch (e) {
       setAviso(e instanceof Error ? e.message : 'No se pudo confirmar');
     } finally {
@@ -755,7 +762,7 @@ export function EscanerPantalla({
           </button>
         ) : null}
 
-        <button type="button" disabled={busy || !lineas.length} onClick={() => void confirmar()} className="mt-3 h-12 w-full rounded-2xl bg-white text-[15px] font-semibold text-black disabled:opacity-40">
+        <button type="button" disabled={busy || !lineas.length || Boolean(desconocido) || Boolean(esperando)} onClick={() => void confirmar()} className="feedback-hit mt-3 h-12 w-full rounded-2xl bg-white text-[15px] font-semibold text-black disabled:opacity-40">
           {busy ? 'Aplicando…' : textoConfirmar}
         </button>
 

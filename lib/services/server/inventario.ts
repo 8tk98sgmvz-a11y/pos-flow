@@ -1,4 +1,5 @@
-import type { DbTx } from '@/lib/db';
+import { all, run, type DbTx } from '@/lib/db';
+import { normalizarUbicacion } from '@/lib/inventario/ubicacion';
 
 export async function registrarMovimientoInventario(
   tx: DbTx,
@@ -63,7 +64,7 @@ export async function marcarUnidadesVendidasTx(
       sku,
       codigo: u.codigo,
       cantidad: 1,
-      origen: ubicacion,
+      origen: normalizarUbicacion(ubicacion),
       destino: 'Vendido',
       refId: ventaId,
     });
@@ -108,13 +109,13 @@ export async function transferirUnidadTx(
       sku: sku || '',
       codigo,
       cantidad: 1,
-      origen: input.origen,
-      destino: input.destino,
-      refId: input.transferId,
-      nota: input.nota,
-    });
-    return;
-  }
+    origen: normalizarUbicacion(input.origen),
+    destino: normalizarUbicacion(input.destino),
+    refId: input.transferId,
+    nota: input.nota,
+  });
+  return;
+}
 
   if (!sku) throw new Error('Indica SKU o código de serie');
 
@@ -147,9 +148,56 @@ export async function transferirUnidadTx(
     tipo: 'TRANSFERENCIA',
     sku,
     cantidad: qty,
-    origen: input.origen,
-    destino: input.destino,
+    origen: normalizarUbicacion(input.origen),
+    destino: normalizarUbicacion(input.destino),
     refId: input.transferId,
     nota: input.nota,
   });
+}
+
+/** Ventas que descontaron stock y no dejaron Kardex. Se completa una sola vez por ticket y SKU. */
+export async function completarKardexVentas(cuentaId: string) {
+  const faltan = await all<{
+    ventaId: string;
+    createdAt: string;
+    ubicacion: string;
+    sku: string;
+    nombre: string;
+    quantity: number;
+    estado: string;
+  }>(
+    `SELECT v.id AS "ventaId", v."createdAt", v.ubicacion, i.sku, i.nombre, i.quantity, v.estado
+     FROM ventas v
+     JOIN venta_items i ON i."ventaId" = v.id AND i."cuentaId" = v."cuentaId"
+     WHERE v."cuentaId" = ?
+       AND upper(COALESCE(v.estado, '')) NOT IN ('ANULADA', 'ESPERA_PAGO', 'CAMBIO')
+       AND COALESCE(i."productoId", '') <> ''
+       AND i."productoId" NOT LIKE 'rapida-%'
+       AND NOT EXISTS (
+         SELECT 1 FROM movimientos_inventario m
+         WHERE m."cuentaId" = v."cuentaId" AND m."refId" = v.id AND m.tipo = 'VENTA'
+           AND lower(m.sku) = lower(COALESCE(i.sku, ''))
+       )`,
+    [cuentaId]
+  );
+  for (let i = 0; i < faltan.length; i++) {
+    const fila = faltan[i];
+    const lugar = normalizarUbicacion(fila.ubicacion);
+    await run(
+      `INSERT INTO movimientos_inventario
+        (id, "createdAt", tipo, sku, codigo, cantidad, origen, destino, "refId", nota, "cuentaId")
+       VALUES (?, ?, 'VENTA', ?, '', ?, ?, 'Vendido', ?, ?, ?)
+       ON CONFLICT (id) DO NOTHING`,
+      [
+        `mi-bf-${fila.ventaId}-${i}`,
+        fila.createdAt,
+        String(fila.sku || ''),
+        Number(fila.quantity || 0),
+        lugar,
+        fila.ventaId,
+        String(fila.nombre || ''),
+        cuentaId,
+      ]
+    );
+  }
 }

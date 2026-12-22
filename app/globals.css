@@ -51,6 +51,10 @@ body {
     background-color: rgba(44, 110, 203, 0.05);
   }
 
+  .bolsillo-fila-interbank {
+    background-color: rgba(0, 166, 81, 0.06);
+  }
+
   .bolsillo-campo {
     overflow: hidden;
   }
@@ -155,4 +159,20 @@ body {
   .nav-dock-circle:hover {
     background: #f1f2f4;
   }
+}
+
+.feedback-hit {
+  transition: transform 80ms ease, box-shadow 120ms ease;
+}
+.feedback-hit:active {
+  transform: scale(0.97);
+}
+html[data-feedback] .feedback-hit:active,
+html[data-feedback='scan_warning'] .feedback-hit,
+html[data-feedback='close-mismatch'] .feedback-hit {
+  box-shadow: 0 0 0 2px #1a1a1a;
+}
+html[data-feedback='close-mismatch'] {
+  outline: 3px solid #d92d20;
+  outline-offset: -3px;
 }

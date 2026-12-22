@@ -22,7 +22,7 @@ export const PREFERENCIAS_BASE: Preferencias = {
   izipayCodigo: '',
   izipayComision: '3.5',
   criterio: 'exacto',
-  tolerancia: '0.10',
+  tolerancia: '0.00',
   arqueoObligatorio: true,
   separarDigital: true,
   mostrarNombre: true,

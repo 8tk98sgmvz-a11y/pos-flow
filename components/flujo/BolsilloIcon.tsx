@@ -15,14 +15,37 @@ export function BolsilloIcon({
 }) {
   const b = bolsilloDe(id);
   const px = SIZE[size];
-  /** Efectivo = foto real de moneda; Yape/Plin/Banco = logos oficiales. */
-  const cover = id === 'EFECTIVO';
+  const banco = id === 'BCP' || id === 'BBVA' || id === 'INTERBANK';
+
+  if (banco && b.img) {
+    const alto = size === 'sm' ? 28 : 34;
+    const ancho = size === 'sm' ? 64 : 78;
+    return (
+      <span
+        className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-white px-1 ring-1 ring-black/10"
+        style={{ width: ancho, height: alto }}
+        aria-hidden
+      >
+        <img src={b.img} alt="" className="h-full w-full object-contain" />
+      </span>
+    );
+  }
+
+  if (!b.img) {
+    return (
+      <span
+        className="inline-flex shrink-0 items-center justify-center rounded-[10px] text-[10px] font-semibold tracking-[-0.02em] text-white"
+        style={{ width: px, height: px, backgroundColor: b.color }}
+        aria-hidden
+      >
+        {b.iniciales}
+      </span>
+    );
+  }
 
   return (
     <span
-      className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[10px] ${
-        id === 'BANCO' ? 'bg-white p-0.5' : 'bg-black'
-      } ${b.anillo}`}
+      className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-black ${b.anillo}`}
       style={{ width: px, height: px }}
       aria-hidden
     >
@@ -31,7 +54,7 @@ export function BolsilloIcon({
         alt=""
         width={px}
         height={px}
-        className={cover ? 'h-full w-full object-cover' : 'h-full w-full object-contain'}
+        className="h-full w-full object-cover"
         priority={false}
       />
     </span>

@@ -34,6 +34,11 @@ function medio(canal?: string) {
   if (c === 'PLIN') return 'Plin';
   if (c === 'TARJETA') return 'Tarjeta';
   if (c === 'BANCO') return 'Banco';
+  if (c === 'TRANSFERENCIA') return 'Transferencia';
+  if (c === 'CCI') return 'CCI';
+  if (c === 'BCP') return 'BCP';
+  if (c === 'BBVA') return 'BBVA';
+  if (c === 'INTERBANK') return 'Interbank';
   if (c === 'FIADO') return 'Fiado por cobrar';
   if (c === 'EFECTIVO') return 'Efectivo';
   return canal || 'Pago';

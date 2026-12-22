@@ -1,4 +1,4 @@
-export type CanalGasto = 'EFECTIVO' | 'YAPE' | 'PLIN' | 'TARJETA' | 'BANCO';
+export type CanalGasto = 'EFECTIVO' | 'YAPE' | 'PLIN' | 'TARJETA' | 'BANCO' | 'BCP' | 'BBVA' | 'INTERBANK';
 
 export type Gasto = {
   id: string;
@@ -43,7 +43,17 @@ async function fetchJson<T>(url: string): Promise<T[]> {
 
 function canalOf(raw?: string): CanalGasto {
   const canal = String(raw || 'EFECTIVO').toUpperCase();
-  if (canal === 'YAPE' || canal === 'PLIN' || canal === 'TARJETA' || canal === 'BANCO') return canal;
+  if (
+    canal === 'YAPE' ||
+    canal === 'PLIN' ||
+    canal === 'TARJETA' ||
+    canal === 'BANCO' ||
+    canal === 'BCP' ||
+    canal === 'BBVA' ||
+    canal === 'INTERBANK'
+  ) {
+    return canal;
+  }
   return 'EFECTIVO';
 }
 

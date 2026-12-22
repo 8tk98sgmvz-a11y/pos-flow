@@ -1,6 +1,5 @@
 import { cachedGetJson, readCache, writeCache } from '@/lib/fetch-cache';
-import { esGastoOperativo } from '@/lib/flujo/naturaleza';
-import { esFiado, money, pct } from '@/lib/money';
+import { money, pct } from '@/lib/money';
 
 export type ResumenPnl = {
   ventas: number;
@@ -9,34 +8,21 @@ export type ResumenPnl = {
   gastos: number;
   utilidadNeta: number;
   margen: number;
+  comisiones: number;
 };
 
-const PNL_KEY = 'pnl:v1';
+const PNL_KEY = 'pnl:v2';
 const PNL_SS = 'posflow_pnl';
 
-function calc(
-  ventas: { montoTotal?: number; costoTotal?: number; canal?: string }[],
-  caja: { monto?: number; tipo?: string; descripcion?: string }[]
-): ResumenPnl {
-  const cobradas = ventas.filter((v) => !esFiado(v.canal));
-  const ventasT = money(cobradas.reduce((a, v) => a + Number(v.montoTotal || 0), 0));
-  const costo = money(cobradas.reduce((a, v) => a + Number(v.costoTotal || 0), 0));
-  const gastos = money(
-    caja
-      .filter((x) => esGastoOperativo(x.descripcion, x.tipo))
-      .reduce((a, g) => a + Number(g.monto || 0), 0)
-  );
-  const utilidadBruta = money(ventasT - costo);
-  const utilidadNeta = money(utilidadBruta - gastos);
-  return {
-    ventas: ventasT,
-    costo,
-    utilidadBruta,
-    gastos,
-    utilidadNeta,
-    margen: pct(utilidadBruta, ventasT),
-  };
-}
+const EMPTY: ResumenPnl = {
+  ventas: 0,
+  costo: 0,
+  utilidadBruta: 0,
+  gastos: 0,
+  utilidadNeta: 0,
+  margen: 0,
+  comisiones: 0,
+};
 
 export function readPnlCache(): ResumenPnl | null {
   const mem = readCache<ResumenPnl>(PNL_KEY, 15_000);
@@ -50,19 +36,47 @@ export function readPnlCache(): ResumenPnl | null {
   return null;
 }
 
-export async function resumenPnl(): Promise<ResumenPnl> {
-  const cached = readPnlCache();
-  const [ventas, caja] = await Promise.all([
-    cachedGetJson<{ montoTotal?: number; costoTotal?: number; canal?: string }[]>('/api/ventas', 8_000),
-    cachedGetJson<{ monto?: number; tipo?: string; descripcion?: string }[]>('/api/caja', 8_000),
-  ]);
-  if (!ventas && !caja && cached) return cached;
-  const next = calc(Array.isArray(ventas) ? ventas : [], Array.isArray(caja) ? caja : []);
-  writeCache(PNL_KEY, next);
-  try {
-    sessionStorage.setItem(PNL_SS, JSON.stringify(next));
-  } catch {
-    /* ignore */
+type CifrasPnl = {
+  ventas?: number;
+  costo?: number;
+  utilidadBruta?: number;
+  gastos?: number;
+  utilidadNeta?: number;
+  comisiones?: number;
+};
+
+function armarPnl(fuente: CifrasPnl): ResumenPnl {
+  const ventas = money(Number(fuente.ventas || 0));
+  const costo = money(Number(fuente.costo || 0));
+  const utilidadBruta = money(Number(fuente.utilidadBruta ?? ventas - costo));
+  const gastos = money(Number(fuente.gastos || 0));
+  const utilidadNeta = money(Number(fuente.utilidadNeta ?? utilidadBruta - gastos));
+  return {
+    ventas,
+    costo,
+    utilidadBruta,
+    gastos,
+    utilidadNeta,
+    margen: pct(utilidadBruta, ventas),
+    comisiones: money(Number(fuente.comisiones || 0)),
+  };
+}
+
+export async function resumenPnl(rango?: { desde: string; hasta: string }): Promise<ResumenPnl> {
+  const query = rango ? `?desde=${encodeURIComponent(rango.desde)}&hasta=${encodeURIComponent(rango.hasta)}` : '';
+  const cacheKey = rango ? `${PNL_KEY}:${rango.desde}:${rango.hasta}` : PNL_KEY;
+  const cached = readCache<ResumenPnl>(cacheKey, 15_000) || (!rango ? readPnlCache() : null);
+  const libro = await cachedGetJson<{ resultados?: CifrasPnl; periodo?: CifrasPnl }>(`/api/ledger${query}`, 8_000);
+  const fuente = rango ? libro?.periodo : libro?.resultados;
+  if (!fuente) return cached || EMPTY;
+  const next = armarPnl(fuente);
+  writeCache(cacheKey, next);
+  if (!rango) {
+    try {
+      sessionStorage.setItem(PNL_SS, JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
   }
   return next;
 }

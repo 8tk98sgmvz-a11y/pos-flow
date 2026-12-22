@@ -6,7 +6,7 @@ import { useAjustes } from '@/lib/ajustes/use-ajustes';
 import { AjusteFila } from './ajuste-fila';
 import { AjustePanel } from './ajuste-panel';
 
-const campo = 'h-9 w-36 sm:w-44';
+const campo = 'h-9 w-full sm:w-44';
 
 /** Cuentas de cobro/pago visibles en Movimiento y POS (Neon vía /api/negocio). */
 export function AjusteCuentas() {
