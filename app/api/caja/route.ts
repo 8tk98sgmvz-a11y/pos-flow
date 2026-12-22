@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cuentaActual, exigirCuentaId } from '@/lib/cuenta';
 import { all, transaction } from '@/lib/db';
-import { asentarCaja } from '@/lib/services/server/ledger';
+import { asentarCaja, revertirAsiento } from '@/lib/services/server/ledger';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,6 +44,50 @@ export async function POST(request: Request) {
     const sesion = await cuentaActual();
     const usuario = String(sesion?.correo || sesion?.nombre || 'tienda');
     const body = await request.json();
+
+    if (String(body.accion || '') === 'reverso') {
+      const id = String(body.id || '').trim();
+      const tipoOrig = String(body.tipo || '').toLowerCase();
+      if (!id || (tipoOrig !== 'gasto' && tipoOrig !== 'ingreso')) {
+        return NextResponse.json({ ok: false, error: 'Reverso inválido' }, { status: 400 });
+      }
+      const tabla = tipoOrig === 'gasto' ? 'gastos' : 'ingresos';
+      const original = await all<{
+        id: string;
+        descripcion: string;
+        monto: number;
+        canal: string;
+        createdAt: string;
+      }>(`SELECT id, descripcion, monto, canal, "createdAt" FROM ${tabla} WHERE id = ? AND "cuentaId" = ?`, [
+        id,
+        cuentaId,
+      ]);
+      if (!original[0]) {
+        return NextResponse.json({ ok: true, pendiente: true });
+      }
+      const contraTipo = tipoOrig === 'gasto' ? 'ingreso' : 'gasto';
+      const contraTabla = contraTipo === 'gasto' ? 'gastos' : 'ingresos';
+      const contraId = `${id}:reverso`;
+      const createdAt = new Date().toISOString();
+      await transaction(async (tx) => {
+        await tx.run(
+          `INSERT INTO ${contraTabla} (id, descripcion, monto, canal, "createdAt", "cuentaId")
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT (id) DO NOTHING`,
+          [
+            contraId,
+            `Reverso · ${original[0].descripcion}`.slice(0, 240),
+            original[0].monto,
+            original[0].canal,
+            createdAt,
+            cuentaId,
+          ]
+        );
+        await revertirAsiento(tx, cuentaId, `caja:${tipoOrig}:${id}`, usuario, `Reverso · ${original[0].descripcion}`);
+      });
+      return NextResponse.json({ ok: true, id: contraId });
+    }
+
     const tipo = String(body.tipo || '').toLowerCase();
     const id = body.id || `${tipo}-${Date.now()}`;
     const descripcion = String(body.descripcion || '').trim() || (tipo === 'gasto' ? 'Gasto' : 'Ingreso');

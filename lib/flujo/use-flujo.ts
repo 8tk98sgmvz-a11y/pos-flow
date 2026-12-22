@@ -8,6 +8,7 @@ import { listarPagos, resumenPasarelas, type PagoVista } from '@/lib/services/pa
 import { leerPendientes } from '@/lib/optimistic';
 import { listarVentas } from '@/lib/ledger';
 import { saldosCuentasVacios, saldosDesdeMovimientos, type SaldosCuentas } from '@/lib/cuentas-banco';
+import { leerCajaPendiente, mezclarCajaPendiente, olvidarCajaConfirmada } from '@/lib/flujo/caja-pendiente';
 import { diaAtras, filtrarPorFecha, filtrarVentas } from './filtrar';
 import { mezclarPendientes } from './mezclar';
 import { subtituloFlujo } from './subtitulo';
@@ -62,11 +63,12 @@ export function useFlujo() {
       if (id !== seq) return;
       setVentas(api);
       setCaja(movimientos);
+      olvidarCajaConfirmada(new Set(movimientos.map((row) => row.id)));
       setPagos(cobros);
       setLoading(false);
     };
     const schedule = () => {
-      if (leerPendientes().length) setTick((n) => n + 1);
+      if (leerPendientes().length || leerCajaPendiente().length) setTick((n) => n + 1);
       clearTimeout(timer);
       timer = setTimeout(() => void cargar(), 80);
     };
@@ -81,6 +83,10 @@ export function useFlujo() {
   const conPendientes = useMemo(
     () => mezclarPendientes(ventas, leerPendientes()),
     [ventas, tick]
+  );
+  const cajaConPendientes = useMemo(
+    () => mezclarCajaPendiente(caja, leerCajaPendiente()),
+    [caja, tick]
   );
   const filtradas = useMemo(
     () => filtrarVentas(conPendientes, filtro, desde, hasta),
@@ -137,8 +143,8 @@ export function useFlujo() {
     };
   }, [filtradas, pagosFiltrados, totales.entradas]);
   const cajaFiltrada = useMemo(
-    () => filtrarPorFecha(caja, filtro, desde, hasta),
-    [caja, filtro, desde, hasta]
+    () => filtrarPorFecha(cajaConPendientes, filtro, desde, hasta),
+    [cajaConPendientes, filtro, desde, hasta]
   );
 
   useEffect(() => {
@@ -202,7 +208,7 @@ export function useFlujo() {
         comisiones: libro.comisiones,
       }
     : pasarelas;
-  const cuentas = cuentasLibro || saldosDesdeMovimientos(conPendientes, caja);
+  const cuentas = cuentasLibro || saldosDesdeMovimientos(conPendientes, cajaConPendientes);
 
   return {
     loading,
@@ -215,7 +221,7 @@ export function useFlujo() {
     filtradas,
     cajaFiltrada,
     todas: conPendientes,
-    cajaTodas: caja,
+    cajaTodas: cajaConPendientes,
     totales: totalesLibro,
     pasarelas: pasarelasLibro,
     cuentas,

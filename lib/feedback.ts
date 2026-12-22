@@ -7,7 +7,8 @@ export type FeedbackEvent =
   | 'sale_paid'
   | 'sale_credit'
   | 'close_ok'
-  | 'close_mismatch';
+  | 'close_mismatch'
+  | 'voice_commit';
 
 let ctx: AudioContext | null = null;
 let armado = false;
@@ -99,7 +100,10 @@ export function triggerFeedback(evento: FeedbackEvent) {
       golpe(ac, t, 520, 0.07, 0.06, 'triangle');
       golpe(ac, t + 0.09, 390, 0.1, 0.05, 'triangle');
     } else if (evento === 'close_ok') golpe(ac, t, 740, 0.08, 0.06, 'sine');
-    else {
+    else if (evento === 'voice_commit') {
+      golpe(ac, t, 620, 0.05, 0.06, 'sine');
+      golpe(ac, t + 0.05, 920, 0.08, 0.05, 'sine');
+    } else {
       golpe(ac, t, 280, 0.06, 0.09, 'square');
       golpe(ac, t + 0.09, 220, 0.08, 0.09, 'square');
     }

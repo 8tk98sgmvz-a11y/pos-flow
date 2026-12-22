@@ -176,3 +176,86 @@ html[data-feedback='close-mismatch'] {
   outline: 3px solid #d92d20;
   outline-offset: -3px;
 }
+
+.siri-orb-dock {
+  bottom: calc(5.35rem + env(safe-area-inset-bottom));
+}
+@media (min-width: 768px) {
+  .siri-orb-dock {
+    bottom: 1.5rem;
+  }
+}
+
+.siri-orb {
+  width: auto;
+  max-width: min(92vw, 420px);
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.62);
+  box-shadow:
+    0 10px 40px rgba(15, 23, 42, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  transition:
+    width 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    padding 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.siri-orb-activo {
+  width: min(92vw, 420px);
+  border-radius: 28px;
+}
+
+.siri-orb-reposo {
+  display: flex;
+  height: 52px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 18px 0 14px;
+  color: #1a1a1a;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.siri-orb-barra {
+  padding: 14px 14px 12px;
+}
+
+.siri-chip {
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(26, 26, 26, 0.08);
+  background: rgba(255, 255, 255, 0.78);
+  padding: 0 12px;
+  font-size: 13px;
+  color: #1a1a1a;
+}
+
+.siri-ejecutar {
+  height: 34px;
+  border-radius: 999px;
+  background: #1a1a1a;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+}
+.siri-ejecutar:disabled {
+  opacity: 0.4;
+}
+
+.siri-toast {
+  bottom: calc(9.4rem + env(safe-area-inset-bottom));
+  border-radius: 16px;
+  background: rgba(28, 28, 30, 0.88);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+@media (min-width: 768px) {
+  .siri-toast {
+    bottom: 6.4rem;
+  }
+}
