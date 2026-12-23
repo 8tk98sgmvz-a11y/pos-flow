@@ -35,7 +35,7 @@ function montosDe(texto: string) {
   }));
 }
 
-/** Si iOS reescribe 2.50 como 2.00 o 2, conserva el decimal original. */
+/** No usar en la fusión: reescribe dígitos en silencio (2.00 vuelve a 2.50). */
 export function conservarDecimales(previo: string, siguiente: string) {
   const antes = montosDe(previo);
   if (!antes.length) return siguiente;
@@ -64,14 +64,14 @@ export function fundirFrase(base: string, extra: string): string {
   if (!b) return a;
   const na = norm(a);
   const nb = norm(b);
-  if (na === nb) return conservarDecimales(a, a.length >= b.length ? a : b);
-  if (sinDecimales(a) === sinDecimales(b)) {
-    return montosDe(a).length >= montosDe(b).length ? conservarDecimales(b, a) : conservarDecimales(a, b);
+  if (na === nb) return a.length >= b.length ? a : b;
+  if (sinDecimales(a) === sinDecimales(b) && montosDe(a).some((m, i) => montosDe(b)[i] && m.frac !== montosDe(b)[i].frac)) {
+    return b;
   }
-  if (nb.startsWith(na)) return conservarDecimales(a, b);
-  if (na.startsWith(nb)) return conservarDecimales(b, a);
-  if (na.includes(nb)) return conservarDecimales(b, a);
-  if (nb.includes(na)) return conservarDecimales(a, b);
+  if (nb.startsWith(na)) return b;
+  if (na.startsWith(nb)) return a;
+  if (na.includes(nb)) return a;
+  if (nb.includes(na)) return b;
 
   const wa = na.split(' ');
   const wb = nb.split(' ');
@@ -79,10 +79,10 @@ export function fundirFrase(base: string, extra: string): string {
   for (let k = max; k >= 1; k -= 1) {
     if (wa.slice(-k).join(' ') === wb.slice(0, k).join(' ')) {
       const cola = b.split(/\s+/).slice(k).join(' ');
-      return conservarDecimales(a, limpio(`${a} ${cola}`));
+      return limpio(`${a} ${cola}`);
     }
   }
-  return conservarDecimales(a, limpio(`${a} ${b}`));
+  return limpio(`${a} ${b}`);
 }
 
 export function textoDeBuffer(buf: BufferVoz) {
@@ -92,7 +92,6 @@ export function textoDeBuffer(buf: BufferVoz) {
 
 /** Solo el último interim limpio y los finales ya deduplicados. */
 export function aplicarResultados(buf: BufferVoz, results: ArrayLike<TrozoVoz>) {
-  const previo = textoDeBuffer(buf);
   let sesion = '';
   let interim = '';
   for (let i = 0; i < results.length; i += 1) {
@@ -103,11 +102,11 @@ export function aplicarResultados(buf: BufferVoz, results: ArrayLike<TrozoVoz>) 
       sesion = fundirFrase(sesion, piece);
       interim = '';
     } else {
-      interim = conservarDecimales(previo, piece);
+      interim = piece;
     }
   }
-  buf.sesion = conservarDecimales(previo, sesion);
-  buf.interim = conservarDecimales(previo, interim);
+  buf.sesion = sesion;
+  buf.interim = interim;
   return textoDeBuffer(buf);
 }
 

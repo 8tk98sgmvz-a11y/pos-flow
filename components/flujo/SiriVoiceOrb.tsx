@@ -4,24 +4,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { CanalGasto } from '@/lib/caja';
 import { CUENTAS_BANCO, type CuentaBanco } from '@/lib/cuentas-banco';
-import { triggerFeedback } from '@/lib/feedback';
+import { prepararFeedback, sonarChime, triggerFeedback } from '@/lib/feedback';
 import {
   completarParse,
+  confirmarMontoAlto,
   CUENTAS_TRANSFER_CHIP,
   desdeCents,
-  fastFinanceParser,
   lineaVistaPrevia,
   MONTOS_RAPIDOS,
   puedeAutoAsentar,
   type CuentaTransfer,
   type FastFinanceParse,
 } from '@/lib/flujo/fast-finance-parser';
-import {
-  aplicarResultados,
-  bufferVacio,
-  cerrarSesion,
-  type BufferVoz,
-} from '@/lib/flujo/transcripcion';
+import { leerVozLiteral, type LecturaVoz } from '@/lib/flujo/intencion-voz';
 import type { MovimientoVoz } from '@/lib/flujo/interpretar-voz';
 import { TIPOS_MOV, type TipoMovUi } from '@/lib/flujo/naturaleza';
 import {
@@ -30,17 +25,25 @@ import {
   revertirJournalEntry,
   type JournalPosted,
 } from '@/lib/flujo/post-journal-entry';
+import {
+  leerSilencioMs,
+  mimeGrabacion,
+  nombreGrabacion,
+  precargarContextoVoz,
+  transcribirAudio,
+} from '@/lib/flujo/stt-cliente';
+import { cancelarHabla, fraseDeAsiento, fraseDeLectura, hablarCorto } from '@/lib/flujo/voz-salida';
 import { RobotIcon } from './RobotIcon';
 
-const SILENCIO_MS = 1400;
 const DESHACER_MS = 5000;
 const VISTA_MS = 400;
 const VOZ_RMS = 0.028;
+const PARCIAL_MS = 900;
+const TRANSCRIBE_MAX_MS = 18000;
 
 type SpeechAlt = { transcript: string };
 type SpeechItem = ArrayLike<SpeechAlt> & { isFinal?: boolean };
 type SpeechResult = { results: ArrayLike<SpeechItem>; resultIndex?: number };
-type SpeechError = { error: string };
 type SpeechRec = {
   lang: string;
   interimResults: boolean;
@@ -50,17 +53,27 @@ type SpeechRec = {
   stop: () => void;
   abort?: () => void;
   onresult: ((ev: SpeechResult) => void) | null;
-  onerror: ((ev: SpeechError) => void) | null;
+  onerror: (() => void) | null;
   onend: (() => void) | null;
 };
 type SpeechCtor = new () => SpeechRec;
 
-type Fase = 'reposo' | 'escucha' | 'vista' | 'chips' | 'permiso' | 'error';
+type Fase = 'idle' | 'listening' | 'transcribing' | 'confirming' | 'syncing' | 'speaking' | 'error';
 
 type ToastVoz = {
   texto: string;
   posted: JournalPosted;
   hasta: number;
+};
+
+const ETIQUETA: Record<Fase, string> = {
+  idle: 'Listo',
+  listening: 'Escuchando',
+  transcribing: 'Entendiendo',
+  confirming: 'Confirmando',
+  syncing: 'Sincronizando',
+  speaking: 'Respondiendo',
+  error: 'Revisar',
 };
 
 function motorVoz(): SpeechCtor | null {
@@ -78,38 +91,69 @@ function rmsDe(buf: Uint8Array) {
   return Math.sqrt(sum / buf.length);
 }
 
+function comoLectura(parse: FastFinanceParse, previa: LecturaVoz): LecturaVoz {
+  const incompleto =
+    parse.missing_fields.length > 0 ||
+    parse.risk_flags.includes('monto_alto') ||
+    parse.risk_flags.includes('ambiguedad_monto');
+  return {
+    ...parse,
+    intencion: previa.intencion,
+    accion: incompleto ? 'confirmar' : 'asentar',
+    ruc: previa.ruc,
+    cantidad: parse.cantidad ?? previa.cantidad,
+  };
+}
+
 export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) => void }) {
   const router = useRouter();
-  const [fase, setFase] = useState<Fase>('reposo');
+  const [fase, setFase] = useState<Fase>('idle');
   const [parcial, setParcial] = useState('');
   const [aviso, setAviso] = useState('');
-  const [parse, setParse] = useState<FastFinanceParse | null>(null);
+  const [parse, setParse] = useState<LecturaVoz | null>(null);
   const [toast, setToast] = useState<ToastVoz | null>(null);
   const [ahora, setAhora] = useState(Date.now());
 
+  const orbRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const recRef = useRef<SpeechRec | null>(null);
+  const grabadorRef = useRef<MediaRecorder | null>(null);
+  const trozosRef = useRef<Blob[]>([]);
+  const mimeRef = useRef('');
   const streamRef = useRef<MediaStream | null>(null);
+  const bargeStreamRef = useRef<MediaStream | null>(null);
   const audioRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const rafRef = useRef(0);
-  const faseRef = useRef<Fase>('reposo');
+  const faseRef = useRef<Fase>('idle');
   const textoRef = useRef('');
-  const bufferRef = useRef<BufferVoz>(bufferVacio());
   const vistaTimerRef = useRef(0);
+  const transcribeTimerRef = useRef(0);
   const ultimaVozRef = useRef(0);
   const silencioArmadoRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const vueloRef = useRef<JournalPosted | null>(null);
-  const postedRef = useRef<JournalPosted | null>(null);
   const cerrarEscuchaRef = useRef<(motivo: 'manual' | 'silencio' | 'cancelar') => void>(() => {});
+  const parcialTimerRef = useRef(0);
+  const parcialAbortRef = useRef<AbortController | null>(null);
+  const empezarRef = useRef<() => void>(() => {});
 
   faseRef.current = fase;
+
+  const marcarNivel = (rms: number) => {
+    const nivel = Math.max(0, Math.min(1, (rms - 0.01) / 0.12));
+    orbRef.current?.style.setProperty('--voz-nivel', nivel.toFixed(3));
+  };
 
   const pintarOnda = useCallback(() => {
     const canvas = canvasRef.current;
     const analyser = analyserRef.current;
-    if (!canvas || !analyser) return;
+    if (!canvas || !analyser) {
+      if (faseRef.current === 'listening' || faseRef.current === 'speaking') {
+        rafRef.current = window.requestAnimationFrame(pintarOnda);
+      }
+      return;
+    }
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const dpr = window.devicePixelRatio || 1;
@@ -127,9 +171,15 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
     analyser.getByteFrequencyData(freq);
     analyser.getByteTimeDomainData(time);
     const rms = rmsDe(time);
+    marcarNivel(rms);
     if (rms >= VOZ_RMS) {
       ultimaVozRef.current = Date.now();
       silencioArmadoRef.current = true;
+      if (faseRef.current === 'speaking') {
+        cancelarHabla();
+        empezarRef.current();
+        return;
+      }
     }
 
     const barras = 28;
@@ -152,10 +202,9 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
     }
 
     if (
-      faseRef.current === 'escucha' &&
-      textoRef.current.trim() &&
+      faseRef.current === 'listening' &&
       silencioArmadoRef.current &&
-      Date.now() - ultimaVozRef.current >= SILENCIO_MS
+      Date.now() - ultimaVozRef.current >= leerSilencioMs()
     ) {
       cerrarEscuchaRef.current('silencio');
       return;
@@ -163,16 +212,50 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
     rafRef.current = window.requestAnimationFrame(pintarOnda);
   }, []);
 
+  const soltarBarge = useCallback(() => {
+    bargeStreamRef.current?.getTracks().forEach((t) => t.stop());
+    bargeStreamRef.current = null;
+  }, []);
+
   const soltarAudio = useCallback(() => {
     window.cancelAnimationFrame(rafRef.current);
     rafRef.current = 0;
     analyserRef.current = null;
+    marcarNivel(0);
+    const grabador = grabadorRef.current;
+    grabadorRef.current = null;
+    if (grabador && grabador.state !== 'inactive') {
+      try {
+        grabador.stop();
+      } catch {
+        /* ignore */
+      }
+    }
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
+    soltarBarge();
     if (audioRef.current) {
       void audioRef.current.close().catch(() => {});
       audioRef.current = null;
     }
+  }, [soltarBarge]);
+
+  const blobDeGrabacion = useCallback(() => {
+    const grabador = grabadorRef.current;
+    grabadorRef.current = null;
+    if (!grabador || grabador.state === 'inactive') {
+      return Promise.resolve(new Blob(trozosRef.current, { type: mimeRef.current || 'audio/webm' }));
+    }
+    return new Promise<Blob>((resolve) => {
+      grabador.onstop = () => {
+        resolve(new Blob(trozosRef.current, { type: mimeRef.current || grabador.mimeType || 'audio/webm' }));
+      };
+      try {
+        grabador.stop();
+      } catch {
+        resolve(new Blob(trozosRef.current, { type: mimeRef.current || 'audio/webm' }));
+      }
+    });
   }, []);
 
   const detenerMotor = useCallback(() => {
@@ -190,7 +273,7 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
     }
   }, []);
 
-  const publicar = useCallback(async (actual: FastFinanceParse) => {
+  const publicar = useCallback(async (actual: LecturaVoz) => {
     if (actual.montoCents == null) return;
     if (actual.intent === 'TRANSFER') {
       if (!actual.fromAccountId || !actual.toAccountId || actual.fromAccountId === actual.toAccountId) return;
@@ -200,9 +283,16 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
     const monto = desdeCents(actual.montoCents);
     const linea = lineaVistaPrevia({ ...actual, monto, montoCents: actual.montoCents });
     if (!linea.includes(`S/ ${monto.toFixed(2)}`)) {
-      setFase('chips');
-      setParse({ ...actual, monto: null, montoCents: null, missing_fields: ['amount', ...actual.missing_fields.filter((f) => f !== 'amount')] });
+      setFase('confirming');
+      setParse({
+        ...actual,
+        monto: null,
+        montoCents: null,
+        missing_fields: ['amount', ...actual.missing_fields.filter((f) => f !== 'amount')],
+        accion: 'confirmar',
+      });
       setAviso('El monto no coincide. Elige el importe.');
+      hablarCorto('Confirma el monto.');
       return;
     }
 
@@ -233,10 +323,11 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
           };
     if (stub.transferGroupId === '') stub.transferGroupId = stub.id;
     vueloRef.current = stub;
-    setFase('reposo');
-    setParcial('');
+    faseRef.current = 'syncing';
+    setFase('syncing');
+    setParcial(linea);
     setParse(null);
-    setAviso('');
+    setAviso('Guardando…');
 
     try {
       const posted =
@@ -268,52 +359,76 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
         await revertirJournalEntry(posted).catch(() => {});
         setFase('error');
         setAviso('El monto asentado no coincide con la vista previa.');
+        hablarCorto('El monto no coincide.');
         return;
       }
-      postedRef.current = posted;
+      faseRef.current = 'speaking';
+      setFase('speaking');
+      setAviso('');
       triggerFeedback('voice_commit');
       setToast({
         texto: linea,
         posted,
         hasta: Date.now() + DESHACER_MS,
       });
+      hablarCorto(fraseDeAsiento(actual));
     } catch (error) {
       vueloRef.current = null;
       if (abort.signal.aborted) return;
       setFase('error');
       setAviso(error instanceof Error ? error.message : 'No se pudo registrar.');
+      hablarCorto('No pude registrarlo.');
     }
   }, []);
 
   const ejecutarParse = useCallback(
-    (actual: FastFinanceParse) => {
+    (actual: LecturaVoz) => {
       window.clearTimeout(vistaTimerRef.current);
       const linea = lineaVistaPrevia(actual);
       setParse(actual);
-      setParcial(linea);
+      setParcial(actual.raw_transcript || linea);
+
+      if (actual.accion === 'abrir_cierre' || actual.accion === 'abrir_caja' || actual.accion === 'solo_ruc') {
+        faseRef.current = 'confirming';
+        setFase('confirming');
+        setAviso(
+          actual.accion === 'abrir_cierre'
+            ? 'El cierre de caja se confirma en su pantalla.'
+            : actual.accion === 'abrir_caja'
+              ? 'La devolución se registra en caja.'
+              : 'El RUC no se toma como monto.'
+        );
+        hablarCorto(fraseDeLectura(actual));
+        return;
+      }
+
       const incompleto =
         actual.intent === 'TRANSFER'
           ? !puedeAutoAsentar(actual) || actual.montoCents == null || !actual.fromAccountId || !actual.toAccountId
           : !puedeAutoAsentar(actual) || !actual.tipo || !actual.cuenta || actual.montoCents == null;
       if (incompleto) {
-        setFase('chips');
+        faseRef.current = 'confirming';
+        setFase('confirming');
         setAviso(
           actual.fiado
             ? 'El fiado no entra a caja. Elige cómo seguir.'
-            : actual.missing_fields.includes('amount')
-              ? 'Confirma el monto antes de registrar.'
-              : actual.intent === 'TRANSFER'
-                ? 'Elige origen y destino. No se abre el formulario vacío.'
-                : 'Falta un dato. Tócalo aquí.'
+            : actual.risk_flags.includes('monto_alto')
+              ? 'Monto alto. Confirma con un toque.'
+              : actual.missing_fields.includes('amount')
+                ? 'Confirma el monto antes de registrar.'
+                : actual.intent === 'TRANSFER'
+                  ? 'Elige origen y destino.'
+                  : 'Falta un dato. Tócalo aquí.'
         );
+        hablarCorto(fraseDeLectura(actual));
         return;
       }
 
-      faseRef.current = 'vista';
-      setFase('vista');
+      faseRef.current = 'confirming';
+      setFase('confirming');
       setAviso(linea);
       vistaTimerRef.current = window.setTimeout(() => {
-        if (faseRef.current !== 'vista') return;
+        if (faseRef.current !== 'confirming') return;
         void publicar(actual);
       }, VISTA_MS);
     },
@@ -322,64 +437,90 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
 
   const cerrarEscucha = useCallback(
     (motivo: 'manual' | 'silencio' | 'cancelar') => {
-      if (faseRef.current !== 'escucha') return;
+      if (faseRef.current !== 'listening') return;
+      window.clearInterval(parcialTimerRef.current);
+      parcialAbortRef.current?.abort();
       detenerMotor();
-      soltarAudio();
-      const texto = cerrarSesion(bufferRef.current).trim() || textoRef.current.trim();
-      textoRef.current = texto;
-      if (motivo === 'cancelar' || !texto) {
-        setFase(motivo === 'cancelar' ? 'reposo' : 'error');
-        setAviso(motivo === 'cancelar' ? '' : 'No escuché nada. Toca el orbe y vuelve a hablar.');
+      if (motivo === 'cancelar') {
+        soltarAudio();
+        faseRef.current = 'idle';
+        setFase('idle');
+        setAviso('');
         setParcial('');
         return;
       }
-      const leido = fastFinanceParser(texto);
-      setParcial(texto);
-      ejecutarParse(leido);
+      faseRef.current = 'transcribing';
+      setFase('transcribing');
+      setAviso('Entendiendo el audio…');
+      window.clearTimeout(transcribeTimerRef.current);
+      transcribeTimerRef.current = window.setTimeout(() => {
+        if (faseRef.current !== 'transcribing') return;
+        abortRef.current?.abort();
+        faseRef.current = 'error';
+        setFase('error');
+        setAviso('La transcripción tardó demasiado. Toca para hablar otra vez.');
+      }, TRANSCRIBE_MAX_MS);
+      const abort = abortRef.current || new AbortController();
+      void (async () => {
+        try {
+          const blob = await blobDeGrabacion();
+          soltarAudio();
+          if (blob.size < 200) {
+            window.clearTimeout(transcribeTimerRef.current);
+            faseRef.current = 'error';
+            setFase('error');
+            setAviso('No escuché nada. Toca el orbe y vuelve a hablar.');
+            return;
+          }
+          const literal = await transcribirAudio(blob, nombreGrabacion(mimeRef.current), abort.signal);
+          window.clearTimeout(transcribeTimerRef.current);
+          if (faseRef.current !== 'transcribing') return;
+          const texto = literal.text.trim();
+          console.info(JSON.stringify({ voz: 'literal', provider: literal.provider, chars: texto.length }));
+          if (!texto) {
+            faseRef.current = 'error';
+            setFase('error');
+            setAviso('La transcripción llegó vacía. Vuelve a hablar.');
+            return;
+          }
+          textoRef.current = texto;
+          setParcial(texto);
+          ejecutarParse(leerVozLiteral(texto));
+        } catch (error) {
+          window.clearTimeout(transcribeTimerRef.current);
+          soltarAudio();
+          if (abort.signal.aborted) return;
+          faseRef.current = 'error';
+          setFase('error');
+          setAviso(error instanceof Error ? error.message : 'No se pudo transcribir.');
+        }
+      })();
     },
-    [detenerMotor, ejecutarParse, soltarAudio]
+    [blobDeGrabacion, detenerMotor, ejecutarParse, soltarAudio]
   );
   cerrarEscuchaRef.current = cerrarEscucha;
 
   const arrancarMotor = useCallback(() => {
     const Ctor = motorVoz();
-    if (!Ctor) {
-      setFase('error');
-      setAviso('Este navegador no transcribe voz. En iPhone usa Safari.');
-      return;
-    }
+    if (!Ctor) return;
     const rec = new Ctor();
     rec.lang = 'es-PE';
     rec.interimResults = true;
     rec.continuous = true;
     rec.maxAlternatives = 1;
     rec.onresult = (ev) => {
-      const texto = aplicarResultados(bufferRef.current, ev.results).trim();
+      const ultimo = ev.results[ev.results.length - 1];
+      const texto = String(ultimo?.[0]?.transcript || '').trim();
       if (!texto) return;
-      textoRef.current = texto;
       setParcial(texto);
       ultimaVozRef.current = Date.now();
       silencioArmadoRef.current = true;
     };
-    rec.onerror = (ev) => {
-      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
-        detenerMotor();
-        soltarAudio();
-        setFase('permiso');
-        setAviso('El micrófono está bloqueado. Actívalo en Ajustes de Safari para registrar por voz.');
-        return;
-      }
-      if (ev.error !== 'aborted' && ev.error !== 'no-speech') {
-        setAviso('No se pudo escuchar. Sigue hablando o toca Ejecutar.');
-      }
+    rec.onerror = () => {
+      /* El parcial nativo es solo visual. El texto final sale del audio. */
     };
     rec.onend = () => {
-      if (faseRef.current !== 'escucha' || recRef.current !== rec) return;
-      const texto = cerrarSesion(bufferRef.current).trim();
-      if (texto) {
-        textoRef.current = texto;
-        setParcial(texto);
-      }
+      if (faseRef.current !== 'listening' || recRef.current !== rec) return;
       try {
         rec.start();
       } catch {
@@ -390,12 +531,16 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
     try {
       rec.start();
     } catch {
-      setFase('error');
-      setAviso('No se pudo abrir el micrófono.');
+      /* sin parcial en vivo; el audio igual se transcribe al cortar */
     }
-  }, [detenerMotor, soltarAudio]);
+  }, []);
 
   const empezar = useCallback(async () => {
+    cancelarHabla();
+    window.clearTimeout(vistaTimerRef.current);
+    window.clearTimeout(transcribeTimerRef.current);
+    window.clearInterval(parcialTimerRef.current);
+    parcialAbortRef.current?.abort();
     abortRef.current?.abort();
     const previo = vueloRef.current;
     vueloRef.current = null;
@@ -414,17 +559,16 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
         /* Safari puede bloquear un segundo contexto */
       }
     }
-    window.clearTimeout(vistaTimerRef.current);
-    bufferRef.current = bufferVacio();
     textoRef.current = '';
     setParcial('');
     setParse(null);
     setAviso('');
-    faseRef.current = 'escucha';
-    setFase('escucha');
+    faseRef.current = 'listening';
+    setFase('listening');
     ultimaVozRef.current = Date.now();
     silencioArmadoRef.current = false;
     arrancarMotor();
+    void precargarContextoVoz();
 
     if (!navigator.mediaDevices?.getUserMedia) {
       setFase('error');
@@ -436,11 +580,39 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true },
       });
-      if (faseRef.current !== 'escucha') {
+      if (faseRef.current !== 'listening') {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
       streamRef.current = stream;
+      const mime = mimeGrabacion();
+      mimeRef.current = mime;
+      trozosRef.current = [];
+      if (typeof MediaRecorder !== 'undefined') {
+        const grabador = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+        grabador.ondataavailable = (ev) => {
+          if (ev.data.size) trozosRef.current.push(ev.data);
+        };
+        grabadorRef.current = grabador;
+        grabador.start(200);
+        window.clearInterval(parcialTimerRef.current);
+        parcialTimerRef.current = window.setInterval(() => {
+          if (faseRef.current !== 'listening' || trozosRef.current.length < 2) return;
+          parcialAbortRef.current?.abort();
+          const abort = new AbortController();
+          parcialAbortRef.current = abort;
+          const vivo = new Blob(trozosRef.current, { type: mimeRef.current || 'audio/webm' });
+          if (vivo.size < 800) return;
+          void transcribirAudio(vivo, nombreGrabacion(mimeRef.current), abort.signal)
+            .then((literal) => {
+              if (faseRef.current !== 'listening' || !literal.text) return;
+              setParcial(literal.text);
+            })
+            .catch(() => {
+              /* el parcial no bloquea la escucha */
+            });
+        }, PARCIAL_MS);
+      }
       const audio = audioRef.current;
       if (!audio) {
         setFase('error');
@@ -459,7 +631,7 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
       const nombre = error instanceof DOMException ? error.name : '';
       soltarAudio();
       if (nombre === 'NotAllowedError' || nombre === 'PermissionDeniedError') {
-        setFase('permiso');
+        setFase('error');
         setAviso('El micrófono está bloqueado. Actívalo en Ajustes de Safari para registrar por voz.');
         return;
       }
@@ -467,11 +639,57 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
       setAviso('No se pudo abrir el micrófono.');
     }
   }, [arrancarMotor, detenerMotor, pintarOnda, soltarAudio]);
+  empezarRef.current = () => {
+    void empezar();
+  };
+
+  const escucharBarge = useCallback(async () => {
+    if (!navigator.mediaDevices?.getUserMedia) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (faseRef.current !== 'speaking') {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      bargeStreamRef.current = stream;
+      const AC = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AC) return;
+      const audio = new AC();
+      audioRef.current = audio;
+      if (audio.state === 'suspended') await audio.resume();
+      const source = audio.createMediaStreamSource(stream);
+      const analyser = audio.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      analyserRef.current = analyser;
+      rafRef.current = window.requestAnimationFrame(pintarOnda);
+    } catch {
+      /* el toque sigue pudiendo interrumpir */
+    }
+  }, [pintarOnda]);
 
   useEffect(() => {
+    if (fase !== 'speaking') return;
+    void escucharBarge();
+    const fin = window.setTimeout(() => {
+      if (faseRef.current !== 'speaking') return;
+      cancelarHabla();
+      soltarAudio();
+      faseRef.current = 'idle';
+      setFase('idle');
+    }, 2800);
+    return () => window.clearTimeout(fin);
+  }, [escucharBarge, fase, soltarAudio]);
+
+  useEffect(() => {
+    void precargarContextoVoz();
     return () => {
+      cancelarHabla();
       abortRef.current?.abort();
+      parcialAbortRef.current?.abort();
+      window.clearInterval(parcialTimerRef.current);
       window.clearTimeout(vistaTimerRef.current);
+      window.clearTimeout(transcribeTimerRef.current);
       detenerMotor();
       soltarAudio();
     };
@@ -487,29 +705,34 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
     };
   }, [toast]);
 
+  const aplicar = (siguiente: FastFinanceParse) => {
+    if (!parse) return;
+    ejecutarParse(comoLectura(siguiente, parse));
+  };
+
   const elegirTipo = (tipo: TipoMovUi) => {
     if (!parse) return;
-    ejecutarParse(completarParse(parse, { tipo, fiado: false }));
+    aplicar(completarParse(parse, { tipo, fiado: false }));
   };
 
   const elegirCuenta = (cuenta: CuentaBanco) => {
     if (!parse) return;
-    ejecutarParse(completarParse(parse, { cuenta, fiado: false }));
+    aplicar(completarParse(parse, { cuenta, fiado: false }));
   };
 
   const elegirOrigen = (fromAccountId: CuentaTransfer) => {
     if (!parse) return;
-    ejecutarParse(completarParse(parse, { fromAccountId }));
+    aplicar(completarParse(parse, { fromAccountId }));
   };
 
   const elegirDestino = (toAccountId: CuentaTransfer) => {
     if (!parse) return;
-    ejecutarParse(completarParse(parse, { toAccountId }));
+    aplicar(completarParse(parse, { toAccountId }));
   };
 
   const elegirMonto = (monto: number) => {
     if (!parse) return;
-    ejecutarParse(completarParse(parse, { monto, fiado: false }));
+    aplicar(completarParse(parse, { monto, fiado: false }));
   };
 
   const abrirFormulario = () => {
@@ -521,8 +744,8 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
       nota: parse.concepto,
       texto: parse.raw_transcript,
     });
-    faseRef.current = 'reposo';
-    setFase('reposo');
+    faseRef.current = 'idle';
+    setFase('idle');
     setParse(null);
     setAviso('');
     setParcial('');
@@ -530,6 +753,7 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
 
   const deshacer = async () => {
     if (!toast) return;
+    cancelarHabla();
     const posted = toast.posted;
     setToast(null);
     abortRef.current?.abort();
@@ -538,6 +762,7 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
     try {
       await revertirJournalEntry(posted, abort.signal);
       triggerFeedback('voice_commit');
+      hablarCorto('Deshecho.');
     } catch (error) {
       if (abort.signal.aborted) return;
       setFase('error');
@@ -545,9 +770,26 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
     }
   };
 
-  const activo = fase !== 'reposo';
+  const cerrarTodo = () => {
+    cancelarHabla();
+    window.clearTimeout(vistaTimerRef.current);
+    window.clearTimeout(transcribeTimerRef.current);
+    window.clearInterval(parcialTimerRef.current);
+    parcialAbortRef.current?.abort();
+    abortRef.current?.abort();
+    detenerMotor();
+    soltarAudio();
+    faseRef.current = 'idle';
+    setFase('idle');
+    setAviso('');
+    setParse(null);
+    setParcial('');
+  };
+
+  const activo = fase !== 'idle';
   const restante = toast ? Math.max(0, Math.ceil((toast.hasta - ahora) / 1000)) : 0;
   const faltaMonto = Boolean(parse && parse.missing_fields.includes('amount'));
+  const montoAlto = Boolean(parse && parse.risk_flags.includes('monto_alto') && parse.montoCents != null);
   const esTransfer = parse?.intent === 'TRANSFER';
   const faltaTipo = Boolean(
     parse && !esTransfer && !faltaMonto && (!parse.tipo || parse.risk_flags.includes('ambiguedad_tipo') || parse.fiado)
@@ -564,12 +806,17 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
   return (
     <>
       <div className="siri-orb-dock pointer-events-none fixed inset-x-0 z-40 flex justify-center px-3">
-        <div className={`siri-orb pointer-events-auto ${activo ? 'siri-orb-activo' : ''}`}>
+        <div ref={orbRef} className={`siri-orb pointer-events-auto ${activo ? 'siri-orb-activo' : ''}`}>
           {!activo ? (
             <button
               type="button"
               aria-label="Registrar movimiento con voz"
-              onClick={() => void empezar()}
+              onPointerDown={() => {
+                prepararFeedback();
+                sonarChime();
+                cancelarHabla();
+                void empezar();
+              }}
               className="siri-orb-reposo"
             >
               <RobotIcon className="h-5 w-5" />
@@ -578,43 +825,53 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
           ) : (
             <div className="siri-orb-barra">
               <div className="flex items-start justify-between gap-2">
-                <p className="min-w-0 flex-1 text-[13px] leading-snug text-[#1A1A1A]">
-                  {fase === 'escucha'
-                    ? parcial || 'Escuchando…'
-                    : fase === 'permiso'
-                      ? 'Micrófono bloqueado'
-                      : fase === 'vista' || fase === 'chips'
-                        ? parcial || 'Confirma el movimiento'
-                        : parcial || (fase === 'error' ? 'No se pudo registrar' : 'Listo')}
-                </p>
+                <div className="min-w-0 flex-1">
+                  <span className="siri-estado">{ETIQUETA[fase]}</span>
+                  <p className="mt-1 text-[13px] leading-snug text-[#1A1A1A]">
+                    {fase === 'listening'
+                      ? parcial || 'Habla ahora'
+                      : fase === 'transcribing'
+                        ? parcial || 'Leyendo el audio'
+                        : fase === 'syncing'
+                          ? parcial || 'Guardando'
+                          : fase === 'confirming'
+                            ? parcial || 'Confirma el movimiento'
+                            : fase === 'speaking'
+                              ? 'Toca o habla para interrumpir'
+                              : parcial || (fase === 'error' ? 'No se pudo registrar' : 'Listo')}
+                  </p>
+                </div>
                 <button
                   type="button"
                   aria-label="Cerrar voz"
-                  onClick={() => {
-                    if (fase === 'escucha') cerrarEscucha('cancelar');
-                    else {
-                      window.clearTimeout(vistaTimerRef.current);
-                      faseRef.current = 'reposo';
-                      setFase('reposo');
-                      setAviso('');
-                      setParse(null);
-                    }
-                  }}
+                  onPointerDown={cerrarTodo}
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#616161]"
                 >
                   ×
                 </button>
               </div>
 
-              {fase === 'escucha' ? (
+              {fase === 'listening' || fase === 'speaking' ? (
                 <canvas ref={canvasRef} className="mt-2 h-9 w-full" aria-hidden />
               ) : null}
 
-              {aviso && fase !== 'escucha' ? (
+              {aviso && fase !== 'listening' ? (
                 <p className="mt-2 text-[12px] leading-snug text-[#616161]">{aviso}</p>
               ) : null}
 
-              {fase === 'chips' && faltaMonto ? (
+              {fase === 'confirming' && montoAlto && parse?.monto != null ? (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="siri-chip"
+                    onClick={() => parse && ejecutarParse(comoLectura(confirmarMontoAlto(parse), parse))}
+                  >
+                    Confirmar S/ {parse.monto.toFixed(2)}
+                  </button>
+                </div>
+              ) : null}
+
+              {fase === 'confirming' && faltaMonto ? (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {montosChip.map((monto) => (
                     <button key={monto} type="button" className="siri-chip" onClick={() => elegirMonto(monto)}>
@@ -624,22 +881,38 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
                 </div>
               ) : null}
 
-              {fase === 'chips' && parse?.fiado ? (
+              {fase === 'confirming' && parse?.accion === 'abrir_cierre' ? (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button type="button" className="siri-chip" onClick={() => router.push('/cierre')}>
+                    Abrir cierre
+                  </button>
+                </div>
+              ) : null}
+
+              {fase === 'confirming' && parse?.accion === 'abrir_caja' ? (
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" className="siri-chip" onClick={() => router.push('/pos')}>
-                    Ir al POS
+                    Ir a caja
+                  </button>
+                </div>
+              ) : null}
+
+              {fase === 'confirming' && parse?.fiado ? (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button type="button" className="siri-chip" onClick={() => router.push('/pos')}>
+                    Ir a caja
                   </button>
                   <button
                     type="button"
                     className="siri-chip"
-                    onClick={() => parse && ejecutarParse(completarParse(parse, { fiado: false }))}
+                    onClick={() => parse && aplicar(completarParse(parse, { fiado: false }))}
                   >
                     Es un movimiento
                   </button>
                 </div>
               ) : null}
 
-              {fase === 'chips' && faltaTipo && !parse?.fiado ? (
+              {fase === 'confirming' && faltaTipo && !parse?.fiado && parse?.accion !== 'abrir_cierre' && parse?.accion !== 'abrir_caja' ? (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {TIPOS_MOV.map((tipo) => (
                     <button key={tipo.id} type="button" className="siri-chip" onClick={() => elegirTipo(tipo.id)}>
@@ -649,7 +922,7 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
                 </div>
               ) : null}
 
-              {fase === 'chips' && faltaCuenta ? (
+              {fase === 'confirming' && faltaCuenta ? (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {CUENTAS_BANCO.map((cuenta) => (
                     <button
@@ -664,7 +937,7 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
                 </div>
               ) : null}
 
-              {fase === 'chips' && faltaOrigen ? (
+              {fase === 'confirming' && faltaOrigen ? (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {CUENTAS_TRANSFER_CHIP.map((cuenta) => (
                     <button
@@ -679,7 +952,7 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
                 </div>
               ) : null}
 
-              {fase === 'chips' && onHandoff && parse?.intent !== 'TRANSFER' ? (
+              {fase === 'confirming' && onHandoff && parse?.intent !== 'TRANSFER' && parse?.accion !== 'abrir_cierre' ? (
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" className="siri-chip" onClick={abrirFormulario}>
                     Completar en formulario
@@ -687,7 +960,7 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
                 </div>
               ) : null}
 
-              {fase === 'chips' && faltaDestino ? (
+              {fase === 'confirming' && faltaDestino ? (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {CUENTAS_TRANSFER_CHIP.filter((cuenta) => cuenta.id !== parse?.fromAccountId).map((cuenta) => (
                     <button
@@ -703,20 +976,24 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
               ) : null}
 
               <div className="mt-3 flex items-center justify-end gap-2">
-                {fase === 'escucha' ? (
-                  <button
-                    type="button"
-                    onClick={() => cerrarEscucha('manual')}
-                    className="siri-ejecutar"
-                    disabled={!parcial.trim()}
-                  >
+                {fase === 'listening' ? (
+                  <button type="button" onClick={() => cerrarEscucha('manual')} className="siri-ejecutar">
                     Ejecutar
                   </button>
-                ) : fase === 'error' || fase === 'permiso' || (fase === 'chips' && faltaMonto && !parse?.candidatosMonto.length) ? (
-                  <button type="button" onClick={() => void empezar()} className="siri-ejecutar">
-                    Hablar otra vez
+                ) : (
+                  <button
+                    type="button"
+                    onPointerDown={() => {
+                      prepararFeedback();
+                      sonarChime();
+                      cancelarHabla();
+                      void empezar();
+                    }}
+                    className="siri-ejecutar"
+                  >
+                    {fase === 'speaking' ? 'Interrumpir' : 'Hablar'}
                   </button>
-                ) : null}
+                )}
               </div>
             </div>
           )}
@@ -726,7 +1003,14 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
       {toast ? (
         <div className="siri-toast pointer-events-auto fixed left-1/2 z-50 flex w-[min(92vw,380px)] -translate-x-1/2 items-center justify-between gap-3 px-4 py-3">
           <p className="min-w-0 truncate text-[13px] text-white">{toast.texto}</p>
-          <button type="button" onClick={() => void deshacer()} className="shrink-0 text-[13px] font-semibold text-white">
+          <button
+            type="button"
+            onPointerDown={() => {
+              cancelarHabla();
+              void deshacer();
+            }}
+            className="shrink-0 text-[13px] font-semibold text-white"
+          >
             Deshacer ({restante}s)
           </button>
         </div>

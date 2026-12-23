@@ -34,6 +34,30 @@ async function esperar(ms: number) {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function postJson(url: string, body: unknown, signal?: AbortSignal) {
+  let ultimo = 'Sin conexión con Neon';
+  for (let intento = 0; intento < 3; intento += 1) {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal,
+      });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; pendiente?: boolean };
+      if (res.ok && data.ok !== false) return data;
+      ultimo = data.error || `Neon respondió ${res.status}`;
+      if (res.status >= 400 && res.status < 500) break;
+    } catch (error) {
+      if (signal?.aborted || (error instanceof DOMException && error.name === 'AbortError')) throw error;
+      ultimo = error instanceof Error ? error.message : 'Sin conexión con Neon';
+    }
+    await esperar(220 * (intento + 1));
+  }
+  throw new Error(ultimo);
+}
+
 /** Asiento optimista de caja. El libro se escribe en el servidor; el cliente no borra filas. */
 export async function postJournalEntry(input: {
   tipo: TipoMovUi;
@@ -72,10 +96,9 @@ export async function postJournalEntry(input: {
   if (posted.canal !== 'POR_LIQUIDAR') guardarUltimoBolsillo(posted.canal);
 
   try {
-    const res = await fetch('/api/caja', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    await postJson(
+      '/api/caja',
+      {
         tipo: posted.tipo,
         id: posted.id,
         descripcion: posted.descripcion,
@@ -84,20 +107,13 @@ export async function postJournalEntry(input: {
         createdAt: posted.createdAt,
         ambito,
         raw_transcript: String(input.rawTranscript || ''),
-      }),
-      signal: input.signal,
-    });
-    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-    if (!res.ok || data.ok === false) {
-      quitarCajaPendiente(posted.id);
-      throw new Error(data.error || 'No se pudo registrar el movimiento');
-    }
+      },
+      input.signal
+    );
     pingLive();
     return posted;
   } catch (error) {
-    if (input.signal?.aborted) {
-      quitarCajaPendiente(posted.id);
-    }
+    quitarCajaPendiente(posted.id);
     throw error;
   }
 }
@@ -155,29 +171,28 @@ export async function postTransferEntry(input: {
   });
 
   try {
-    const res = await fetch('/api/caja', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        accion: 'transferencia',
-        transferGroupId,
-        idempotencyKey: transferGroupId,
-        fromAccountId: input.fromAccountId,
-        toAccountId: input.toAccountId,
-        amount,
-        feeAmount,
-        scope: input.scope || 'PUENTE',
-        descripcion,
-        raw_transcript: String(input.rawTranscript || ''),
-        createdAt,
-      }),
-      signal: input.signal,
-    });
-    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-    if (!res.ok || data.ok === false) {
+    try {
+      await postJson(
+        '/api/caja',
+        {
+          accion: 'transferencia',
+          transferGroupId,
+          idempotencyKey: transferGroupId,
+          fromAccountId: input.fromAccountId,
+          toAccountId: input.toAccountId,
+          amount,
+          feeAmount,
+          scope: input.scope || 'PUENTE',
+          descripcion,
+          raw_transcript: String(input.rawTranscript || ''),
+          createdAt,
+        },
+        input.signal
+      );
+    } catch (error) {
       quitarCajaPendiente(`${transferGroupId}:out`);
       quitarCajaPendiente(`${transferGroupId}:in`);
-      throw new Error(data.error || 'No se pudo registrar la transferencia');
+      throw error;
     }
     pingLive();
     return posted;

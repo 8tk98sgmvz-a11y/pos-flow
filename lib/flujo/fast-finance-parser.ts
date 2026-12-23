@@ -15,7 +15,8 @@ export type RiskFlag =
   | 'fiado'
   | 'ambiguedad_tipo'
   | 'ambiguedad_cuenta'
-  | 'ambiguedad_monto';
+  | 'ambiguedad_monto'
+  | 'monto_alto';
 
 export type MissingField = 'amount' | 'type' | 'account' | 'from' | 'to';
 
@@ -41,7 +42,10 @@ export type FastFinanceParse = {
   missing_fields: MissingField[];
   candidatosMonto: number[];
   fiado: boolean;
+  cantidad: number | null;
 };
+
+export const MONTO_ALTO_CENTS = 50_000;
 
 export const RISK_CRITICOS: ReadonlySet<RiskFlag> = new Set([
   'falta_monto',
@@ -51,6 +55,7 @@ export const RISK_CRITICOS: ReadonlySet<RiskFlag> = new Set([
   'ambiguedad_tipo',
   'ambiguedad_cuenta',
   'ambiguedad_monto',
+  'monto_alto',
 ]);
 
 export const MONTOS_RAPIDOS = [1, 2, 2.5, 5, 10, 20];
@@ -59,7 +64,24 @@ const TIPOS: { id: TipoMovUi; palabras: string[] }[] = [
   { id: 'retiro', palabras: ['retiro', 'retiros', 'retire', 'retirar', 'retira', 'retirada'] },
   {
     id: 'entrada',
-    palabras: ['entrada', 'entradas', 'ingreso', 'ingresos', 'aporte', 'aportes', 'entra', 'ingresa', 'ingresar', 'recibi', 'cobre'],
+    palabras: [
+      'entrada',
+      'entradas',
+      'ingreso',
+      'ingresos',
+      'aporte',
+      'aportes',
+      'entra',
+      'ingresa',
+      'ingresar',
+      'recibi',
+      'cobre',
+      'cobro',
+      'cobrar',
+      'venta',
+      'vendi',
+      'vendio',
+    ],
   },
   {
     id: 'salida',
@@ -292,14 +314,17 @@ function extraerHablados(texto: string) {
 
 function extraerEnterosDigitales(texto: string, cubiertos: { index: number; token: string }[]) {
   const out: { cents: number; token: string }[] = [];
-  const re = /(?:s\s*\/\s*)?(\d{1,7})(?![.,]\d)/gi;
+  const re = /(?:s\s*\/\s*)?(\d{1,11})(?!\d)/gi;
   let match: RegExpExecArray | null;
   while ((match = re.exec(texto))) {
     const index = match.index;
     const token = match[0];
     const tapado = cubiertos.some((d) => index >= d.index && index < d.index + d.token.length);
     if (tapado) continue;
-    const cents = Number(match[1]) * 100;
+    const digitos = match[1];
+    const antes = texto.slice(Math.max(0, index - 8), index);
+    if (digitos.length >= 8 || /\bruc\s*$/i.test(antes)) continue;
+    const cents = Number(digitos) * 100;
     if (cents > 0) out.push({ cents, token });
   }
   return out;
@@ -385,18 +410,21 @@ function etiquetaCuentaTransfer(id: CuentaTransfer | '') {
 }
 
 function cuentaTras(texto: string, marca: RegExp): CuentaTransfer | '' {
-  const match = marca.exec(texto);
-  if (!match) return '';
-  const cola = texto.slice(match.index + match[0].length).trim();
-  let mejor: { id: CuentaTransfer; largo: number } | null = null;
-  for (const grupo of CUENTAS_TRANSFER) {
-    for (const palabra of grupo.palabras) {
-      if (cola === palabra || cola.startsWith(`${palabra} `)) {
-        if (!mejor || palabra.length > mejor.largo) mejor = { id: grupo.id, largo: palabra.length };
+  const re = new RegExp(marca.source, marca.flags.includes('g') ? marca.flags : `${marca.flags}g`);
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(texto))) {
+    const cola = texto.slice(match.index + match[0].length).trim();
+    let mejor: { id: CuentaTransfer; largo: number } | null = null;
+    for (const grupo of CUENTAS_TRANSFER) {
+      for (const palabra of grupo.palabras) {
+        if (cola === palabra || cola.startsWith(`${palabra} `)) {
+          if (!mejor || palabra.length > mejor.largo) mejor = { id: grupo.id, largo: palabra.length };
+        }
       }
     }
+    if (mejor) return mejor.id;
   }
-  return mejor?.id || '';
+  return '';
 }
 
 function scopeDe(texto: string): ScopeTransfer {
@@ -432,9 +460,26 @@ export function lineaVistaPrevia(parse: FastFinanceParse) {
 }
 
 /** Fast-path local: monto exacto, concepto limpio, ámbito y campos faltantes. */
+function cantidadDe(texto: string) {
+  const unidad = texto.match(/\b(\d{1,4})\s*(?:unidades?|und|u)\b/);
+  if (unidad) return Number(unidad[1]);
+  const equis = texto.match(/\bx\s*(\d{1,4})\b/);
+  if (equis) return Number(equis[1]);
+  return null;
+}
+
+function sinCantidad(texto: string) {
+  return texto
+    .replace(/\b\d{1,4}\s*(?:unidades?|und)\b/g, ' ')
+    .replace(/\bx\s*\d{1,4}\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function fastFinanceParser(texto: string): FastFinanceParse {
   const raw = String(texto || '').trim();
-  const baseTxt = quitarRellenoInicial(normalizar(textoParaIntencion(raw) || raw));
+  const cantidad = cantidadDe(normalizar(textoParaIntencion(raw) || raw));
+  const baseTxt = sinCantidad(quitarRellenoInicial(normalizar(textoParaIntencion(raw) || raw)));
   const digitales = extraerDecimales(baseTxt);
   const hablados = extraerHablados(baseTxt.replace(/[.,]/g, ' '));
   const enterosDig = extraerEnterosDigitales(baseTxt, digitales);
@@ -519,6 +564,20 @@ export function fastFinanceParser(texto: string): FastFinanceParse {
       if (otros.length === 1) montoCents = otros[0];
     }
   }
+  const habladoSolo = digitales.length === 0 && enterosDig.length === 0;
+  if (habladoSolo && montoCents != null && [1300, 3000, 3300].includes(montoCents)) {
+    candidatos = [13, 30, 33];
+    montoCents = null;
+    ambiguoMonto = true;
+    if (!flags.includes('ambiguedad_monto')) flags.push('ambiguedad_monto');
+  }
+  if (montoCents != null && (!Number.isInteger(montoCents) || montoCents <= 0)) {
+    montoCents = null;
+    if (!flags.includes('falta_monto')) flags.push('falta_monto');
+  }
+  if (montoCents != null && montoCents >= MONTO_ALTO_CENTS && !flags.includes('monto_alto')) {
+    flags.push('monto_alto');
+  }
   const missing = transfer
     ? ([
         montoCents == null ? 'amount' : null,
@@ -529,6 +588,7 @@ export function fastFinanceParser(texto: string): FastFinanceParse {
   if (transfer) {
     flags.length = 0;
     if (montoCents == null) flags.push(ambiguoMonto ? 'ambiguedad_monto' : 'falta_monto');
+    if (montoCents != null && montoCents >= MONTO_ALTO_CENTS) flags.push('monto_alto');
     if (!fromAccountId || !toAccountId || fromAccountId === toAccountId) flags.push('falta_cuenta');
   }
   const scope = transfer ? scopeDe(baseTxt) : ambito === 'PERSONAL' ? 'PERSONAL' : 'NEGOCIO';
@@ -560,6 +620,7 @@ export function fastFinanceParser(texto: string): FastFinanceParse {
     missing_fields: missing,
     candidatosMonto: candidatos,
     fiado: transfer ? false : fiado,
+    cantidad: cantidad && cantidad > 0 ? cantidad : null,
   };
 }
 
@@ -571,7 +632,8 @@ export function puedeAutoAsentar(parse: FastFinanceParse) {
       Boolean(parse.fromAccountId) &&
       Boolean(parse.toAccountId) &&
       parse.fromAccountId !== parse.toAccountId &&
-      parse.missing_fields.length === 0
+      parse.missing_fields.length === 0 &&
+      !parse.risk_flags.includes('monto_alto')
     );
   }
   return (
@@ -580,6 +642,14 @@ export function puedeAutoAsentar(parse: FastFinanceParse) {
     parse.missing_fields.length === 0 &&
     !parse.risk_flags.some((flag) => RISK_CRITICOS.has(flag))
   );
+}
+
+export function confirmarMontoAlto(parse: FastFinanceParse): FastFinanceParse {
+  return {
+    ...parse,
+    risk_flags: parse.risk_flags.filter((flag) => flag !== 'monto_alto'),
+    confidence: Math.max(parse.confidence, 0.9),
+  };
 }
 
 export function completarParse(

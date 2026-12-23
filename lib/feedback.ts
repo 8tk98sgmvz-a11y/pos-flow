@@ -44,6 +44,33 @@ function sonidoActivo() {
   }
 }
 
+/** Dos tonos ascendentes, ~120 ms. El AudioContext ya está desbloqueado en pointerdown. */
+export function sonarChime() {
+  if (typeof window === 'undefined' || !sonidoActivo()) return;
+  try {
+    const ac = audio();
+    const t = ac.currentTime;
+    tonoLimpio(ac, t, 523.25, 0.055, 0.07);
+    tonoLimpio(ac, t + 0.06, 783.99, 0.07, 0.06);
+  } catch {
+    /* Safari puede bloquear el audio hasta el primer toque */
+  }
+}
+
+function tonoLimpio(ac: AudioContext, cuando: number, freq: number, duracion: number, volumen: number) {
+  const osc = ac.createOscillator();
+  const ganancia = ac.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(freq, cuando);
+  ganancia.gain.setValueAtTime(0.0001, cuando);
+  ganancia.gain.exponentialRampToValueAtTime(volumen, cuando + 0.008);
+  ganancia.gain.exponentialRampToValueAtTime(0.0001, cuando + duracion);
+  osc.connect(ganancia);
+  ganancia.connect(ac.destination);
+  osc.start(cuando);
+  osc.stop(cuando + duracion + 0.02);
+}
+
 function golpe(
   ac: AudioContext,
   cuando: number,
