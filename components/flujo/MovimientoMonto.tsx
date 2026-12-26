@@ -11,10 +11,28 @@ import { centavosATexto, digitosACentavos, textoACentavos } from '@/lib/flujo/mo
 export function MovimientoMonto({
   value,
   onChange,
+  tono = '',
 }: {
   value: string;
   onChange: (raw: string) => void;
+  tono?: 'entrada' | 'salida' | 'retiro' | '';
 }) {
+  const colorMonto =
+    tono === 'entrada'
+      ? 'text-[#008060]'
+      : tono === 'salida'
+        ? 'text-[#C4320A]'
+        : tono === 'retiro'
+          ? 'text-[#8A5A00]'
+          : 'text-[#1A1A1A]';
+  const colorPrefijo =
+    tono === 'entrada'
+      ? 'text-[#008060]'
+      : tono === 'salida'
+        ? 'text-[#C4320A]'
+        : tono === 'retiro'
+          ? 'text-[#8A5A00]'
+          : 'text-[#616161]';
   const [centavos, setCentavos] = useState(() => textoACentavos(value));
   const ref = useRef<HTMLInputElement>(null);
   const mostrar = centavosATexto(centavos);
@@ -79,7 +97,7 @@ export function MovimientoMonto({
     <div className="py-2 text-center">
       <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.06em] text-[#616161]">Monto</p>
       <div className="flex items-baseline justify-center gap-1.5">
-        <span className="text-[22px] font-semibold tabular-nums text-[#616161]">S/</span>
+        <span className={`text-[22px] font-semibold tabular-nums ${colorPrefijo}`}>S/</span>
         <input
           ref={ref}
           inputMode="decimal"
@@ -92,7 +110,7 @@ export function MovimientoMonto({
           onBeforeInput={onBeforeInput}
           onKeyDown={onKeyDown}
           onFocus={(e) => e.target.select()}
-          className="w-[min(100%,12rem)] bg-transparent text-center text-[36px] font-semibold tracking-[-0.03em] tabular-nums text-[#1A1A1A] outline-none caret-transparent"
+          className={`w-[min(100%,12rem)] bg-transparent text-center text-[36px] font-semibold tracking-[-0.03em] tabular-nums outline-none caret-transparent ${colorMonto}`}
         />
       </div>
     </div>

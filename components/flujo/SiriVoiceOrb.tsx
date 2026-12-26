@@ -17,7 +17,9 @@ import {
   type FastFinanceParse,
 } from '@/lib/flujo/fast-finance-parser';
 import { leerVozLiteral, type LecturaVoz } from '@/lib/flujo/intencion-voz';
-import type { MovimientoVoz } from '@/lib/flujo/interpretar-voz';
+import { executeVoiceAction } from '@/lib/voz/executeVoiceAction';
+import { interpretarAudioVoz } from '@/lib/voz/cliente';
+import type { InitialValuesMovimiento } from '@/lib/voz/schema';
 import { TIPOS_MOV, type TipoMovUi } from '@/lib/flujo/naturaleza';
 import {
   postJournalEntry,
@@ -25,20 +27,13 @@ import {
   revertirJournalEntry,
   type JournalPosted,
 } from '@/lib/flujo/post-journal-entry';
-import {
-  leerSilencioMs,
-  mimeGrabacion,
-  nombreGrabacion,
-  precargarContextoVoz,
-  transcribirAudio,
-} from '@/lib/flujo/stt-cliente';
+import { leerSilencioMs, mimeGrabacion } from '@/lib/flujo/stt-cliente';
 import { cancelarHabla, fraseDeAsiento, fraseDeLectura, hablarCorto } from '@/lib/flujo/voz-salida';
 import { RobotIcon } from './RobotIcon';
 
 const DESHACER_MS = 5000;
 const VISTA_MS = 400;
 const VOZ_RMS = 0.028;
-const PARCIAL_MS = 900;
 const TRANSCRIBE_MAX_MS = 18000;
 
 type SpeechAlt = { transcript: string };
@@ -105,7 +100,7 @@ function comoLectura(parse: FastFinanceParse, previa: LecturaVoz): LecturaVoz {
   };
 }
 
-export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) => void }) {
+export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (valores: InitialValuesMovimiento) => void }) {
   const router = useRouter();
   const [fase, setFase] = useState<Fase>('idle');
   const [parcial, setParcial] = useState('');
@@ -472,20 +467,34 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
             setAviso('No escuché nada. Toca el orbe y vuelve a hablar.');
             return;
           }
-          const literal = await transcribirAudio(blob, nombreGrabacion(mimeRef.current), abort.signal);
+          const mime = mimeRef.current || blob.type || 'audio/webm';
+          const lectura = await interpretarAudioVoz(blob, mime, abort.signal);
           window.clearTimeout(transcribeTimerRef.current);
           if (faseRef.current !== 'transcribing') return;
-          const texto = literal.text.trim();
-          console.info(JSON.stringify({ voz: 'literal', provider: literal.provider, chars: texto.length }));
-          if (!texto) {
-            faseRef.current = 'error';
-            setFase('error');
-            setAviso('La transcripción llegó vacía. Vuelve a hablar.');
+          const texto = lectura.transcript || lectura.nota;
+          textoRef.current = texto;
+          setParcial(texto || 'Listo');
+          const accion = await executeVoiceAction(lectura, {
+            rawTranscript: texto,
+            id: `voz-${Date.now()}`,
+            signal: abort.signal,
+          });
+          if (accion.modo === 'modal') {
+            faseRef.current = 'idle';
+            setFase('idle');
+            setAviso('');
+            onHandoff?.(accion.initialValues);
             return;
           }
-          textoRef.current = texto;
-          setParcial(texto);
-          ejecutarParse(leerVozLiteral(texto));
+          faseRef.current = 'speaking';
+          setFase('speaking');
+          triggerFeedback('voice_commit');
+          setToast({
+            texto: accion.texto,
+            posted: accion.posted,
+            hasta: Date.now() + DESHACER_MS,
+          });
+          hablarCorto(accion.posted.naturaleza === 'retiro' ? 'Retiro listo.' : 'Listo.');
         } catch (error) {
           window.clearTimeout(transcribeTimerRef.current);
           soltarAudio();
@@ -496,7 +505,7 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
         }
       })();
     },
-    [blobDeGrabacion, detenerMotor, ejecutarParse, soltarAudio]
+    [blobDeGrabacion, detenerMotor, onHandoff, soltarAudio]
   );
   cerrarEscuchaRef.current = cerrarEscucha;
 
@@ -568,7 +577,6 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
     ultimaVozRef.current = Date.now();
     silencioArmadoRef.current = false;
     arrancarMotor();
-    void precargarContextoVoz();
 
     if (!navigator.mediaDevices?.getUserMedia) {
       setFase('error');
@@ -595,23 +603,6 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
         };
         grabadorRef.current = grabador;
         grabador.start(200);
-        window.clearInterval(parcialTimerRef.current);
-        parcialTimerRef.current = window.setInterval(() => {
-          if (faseRef.current !== 'listening' || trozosRef.current.length < 2) return;
-          parcialAbortRef.current?.abort();
-          const abort = new AbortController();
-          parcialAbortRef.current = abort;
-          const vivo = new Blob(trozosRef.current, { type: mimeRef.current || 'audio/webm' });
-          if (vivo.size < 800) return;
-          void transcribirAudio(vivo, nombreGrabacion(mimeRef.current), abort.signal)
-            .then((literal) => {
-              if (faseRef.current !== 'listening' || !literal.text) return;
-              setParcial(literal.text);
-            })
-            .catch(() => {
-              /* el parcial no bloquea la escucha */
-            });
-        }, PARCIAL_MS);
       }
       const audio = audioRef.current;
       if (!audio) {
@@ -682,7 +673,6 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
   }, [escucharBarge, fase, soltarAudio]);
 
   useEffect(() => {
-    void precargarContextoVoz();
     return () => {
       cancelarHabla();
       abortRef.current?.abort();
@@ -738,11 +728,23 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (voz: MovimientoVoz) =
   const abrirFormulario = () => {
     if (!parse || !onHandoff) return;
     onHandoff({
-      tipo: parse.tipo,
+      tipo: parse.tipo === 'entrada' || parse.tipo === 'salida' || parse.tipo === 'retiro' ? parse.tipo : '',
       monto: parse.montoCents == null ? null : desdeCents(parse.montoCents),
-      cuenta: parse.cuenta,
+      cuenta:
+        parse.cuenta === 'EFECTIVO' ||
+        parse.cuenta === 'BCP' ||
+        parse.cuenta === 'BBVA' ||
+        parse.cuenta === 'INTERBANK'
+          ? parse.cuenta
+          : '',
+      canal:
+        parse.cuenta === 'EFECTIVO' ||
+        parse.cuenta === 'BCP' ||
+        parse.cuenta === 'BBVA' ||
+        parse.cuenta === 'INTERBANK'
+          ? parse.cuenta
+          : '',
       nota: parse.concepto,
-      texto: parse.raw_transcript,
     });
     faseRef.current = 'idle';
     setFase('idle');

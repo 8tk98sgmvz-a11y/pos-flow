@@ -37,6 +37,14 @@ export const CUENTAS_BANCO = [
 
 export type CuentaBanco = (typeof CUENTAS_BANCO)[number]['id'];
 
+/** Canal de cobro/pago. Yape y Plin no son cuentas líquidas: viven dentro de BCP y BBVA. */
+export type CanalCuenta = CuentaBanco | 'YAPE' | 'PLIN';
+
+export type SeleccionCuenta = {
+  accountId: CuentaBanco;
+  canal: CanalCuenta;
+};
+
 export type SaldosCuentas = Record<CuentaBanco, number>;
 
 export function esCuentaBanco(canal?: string): canal is CuentaBanco {
@@ -53,6 +61,22 @@ export function cuentaBancoDeCanal(canal?: string): CuentaBanco | null {
   if (c === 'TRANSFERENCIA' || c === 'CCI' || c === 'BANCO' || c === 'INTERBANK') return 'INTERBANK';
   return null;
 }
+
+export function esCanalCuenta(valor?: string): valor is CanalCuenta {
+  const c = String(valor || '').toUpperCase();
+  return c === 'EFECTIVO' || c === 'BCP' || c === 'BBVA' || c === 'INTERBANK' || c === 'YAPE' || c === 'PLIN';
+}
+
+/** Resuelve la cuenta líquida y conserva el canal (YAPE/PLIN) como metadata. */
+export function resolverCuentaCanal(raw?: string): SeleccionCuenta | null {
+  const c = String(raw || '').toUpperCase();
+  if (c === 'YAPE') return { accountId: 'BCP', canal: 'YAPE' };
+  if (c === 'PLIN') return { accountId: 'BBVA', canal: 'PLIN' };
+  const accountId = cuentaBancoDeCanal(c);
+  if (!accountId) return null;
+  return { accountId, canal: accountId };
+}
+
 
 export function cuentaBancoDe(canal?: string) {
   const id = cuentaBancoDeCanal(canal) || 'EFECTIVO';

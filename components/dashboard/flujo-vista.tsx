@@ -4,9 +4,9 @@ import { useState } from 'react';
 import { FlujoDateRange } from '@/components/dashboard/flujo-date-range';
 import { FlujoPageHeader } from '@/components/dashboard/flujo-page-header';
 import { FlujoShell } from '@/components/dashboard/flujo-shell';
-import { MovimientoSheet } from '@/components/flujo/MovimientoSheet';
+import { MovimientoModal } from '@/components/caja/MovimientoModal';
 import { SiriVoiceOrb } from '@/components/flujo/SiriVoiceOrb';
-import type { MovimientoVoz } from '@/lib/flujo/interpretar-voz';
+import { initialValuesVacios, type InitialValuesMovimiento } from '@/lib/voz/schema';
 import { ButtonLink, GlassPillGroup } from '@/components/ui';
 import { useFlujo } from '@/lib/flujo/use-flujo';
 import type { FiltroFlujo } from '@/lib/flujo/tipos';
@@ -41,7 +41,7 @@ export function FlujoVista() {
     subtitulo,
   } = useFlujo();
   const [mov, setMov] = useState(false);
-  const [voz, setVoz] = useState<MovimientoVoz | null>(null);
+  const [inicial, setInicial] = useState<InitialValuesMovimiento>(initialValuesVacios());
 
   return (
     <FlujoShell
@@ -54,7 +54,7 @@ export function FlujoVista() {
             type="button"
             aria-label="Nuevo movimiento"
             onClick={() => {
-              setVoz(null);
+              setInicial(initialValuesVacios());
               setMov(true);
             }}
             className="glass-button flex h-10 w-10 items-center justify-center p-0 text-[22px] leading-none text-[#008060]"
@@ -92,21 +92,18 @@ export function FlujoVista() {
       />
       <FlujoMovimientos filas={filtradas} caja={cajaFiltrada} pagos={pagosFiltrados} loading={loading} />
       {mov ? (
-        <MovimientoSheet
-          voz={voz}
+        <MovimientoModal
+          initialValues={inicial}
           onCerrar={() => {
             setMov(false);
-            setVoz(null);
+            setInicial(initialValuesVacios());
           }}
           onListo={() => pingLive()}
         />
       ) : null}
       <SiriVoiceOrb
-        onHandoff={(prefill) => {
-          setVoz({
-            ...prefill,
-            monto: prefill.monto != null && prefill.monto > 0 ? prefill.monto : null,
-          });
+        onHandoff={(valores) => {
+          setInicial(valores);
           setMov(true);
         }}
       />

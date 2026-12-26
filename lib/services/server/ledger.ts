@@ -86,12 +86,13 @@ function cuentaDeCanal(canal?: string) {
   return CUENTAS.CAJA;
 }
 
+/** Yape y Plin ya están dentro de BCP y BBVA. BILLETERAS solo guarda un residual legado, una vez. */
 function digitalLiquido(saldo: (cuenta: string) => { debe: number; haber: number }) {
   return money(
-    netoDeudor(saldo(CUENTAS.BILLETERAS)) +
-      netoDeudor(saldo(CUENTAS.BCP)) +
+    netoDeudor(saldo(CUENTAS.BCP)) +
       netoDeudor(saldo(CUENTAS.BBVA)) +
-      netoDeudor(saldo(CUENTAS.INTERBANK))
+      netoDeudor(saldo(CUENTAS.INTERBANK)) +
+      netoDeudor(saldo(CUENTAS.BILLETERAS))
   );
 }
 
@@ -252,8 +253,8 @@ export type CuentaTransferLibro = 'EFECTIVO' | 'BCP' | 'BBVA' | 'INTERBANK' | 'P
 
 export function cuentaLedgerDeTransfer(id: string) {
   const c = String(id || '').toUpperCase();
-  if (c === 'BCP') return CUENTAS.BCP;
-  if (c === 'BBVA') return CUENTAS.BBVA;
+  if (c === 'BCP' || c === 'YAPE') return CUENTAS.BCP;
+  if (c === 'BBVA' || c === 'PLIN') return CUENTAS.BBVA;
   if (c === 'INTERBANK') return CUENTAS.INTERBANK;
   if (c === 'POR_LIQUIDAR' || c === 'TARJETA') return CUENTAS.PASARELA;
   return CUENTAS.CAJA;
@@ -885,12 +886,7 @@ export async function leerLibro(cuentaId: string, desde?: string, hasta?: string
   ]);
   const resultadosLibro = resultados || periodo;
   const flujoCaja = money(
-    netoDeudor(saldo(CUENTAS.CAJA)) +
-      netoDeudor(saldo(CUENTAS.BILLETERAS)) +
-      netoDeudor(saldo(CUENTAS.BANCO)) +
-      netoDeudor(saldo(CUENTAS.BCP)) +
-      netoDeudor(saldo(CUENTAS.BBVA)) +
-      netoDeudor(saldo(CUENTAS.INTERBANK))
+    netoDeudor(saldo(CUENTAS.CAJA)) + netoDeudor(saldo(CUENTAS.BANCO)) + digitalLiquido(saldo)
   );
 
   const ultimo = await all<{
