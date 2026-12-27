@@ -11,6 +11,18 @@ body {
   min-height: 100%;
 }
 
+html {
+  scroll-behavior: auto;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
 body {
   @apply bg-background text-foreground antialiased font-sans;
 }

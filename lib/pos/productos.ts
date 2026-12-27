@@ -2,16 +2,32 @@ import type { ProductoPos } from './tipos';
 import { esProductoDemo } from '@/lib/productos-demo';
 import { encabezadoSupervisor } from '@/lib/supervisor';
 import { unificarProductos } from '@/lib/clave-producto';
+import { guardarLocal, leerLocal } from '@/lib/cache-local';
+import { fetchRed } from '@/lib/red';
+
+const CACHE_PRODUCTOS = 'productos';
+
+export function leerProductosCache(): ProductoPos[] {
+  const rows = leerLocal<ProductoPos[]>(CACHE_PRODUCTOS);
+  return Array.isArray(rows) ? rows : [];
+}
+
+export function guardarProductosCache(rows: ProductoPos[]) {
+  guardarLocal(CACHE_PRODUCTOS, rows);
+}
 
 export async function listarProductos(): Promise<ProductoPos[]> {
+  const respaldo = leerProductosCache();
   try {
-    const res = await fetch('/api/productos');
-    if (!res.ok) return [];
+    const res = await fetchRed('/api/productos', { timeoutMs: 18000, reintentos: 1 });
+    if (!res.ok) return respaldo;
     const data = await res.json();
     const rows = Array.isArray(data) ? data : [];
-    return unificarProductos(rows.filter((p: ProductoPos) => !esProductoDemo(p.nombre)));
+    const limpios = unificarProductos(rows.filter((p: ProductoPos) => !esProductoDemo(p.nombre)));
+    guardarLocal(CACHE_PRODUCTOS, limpios);
+    return limpios;
   } catch {
-    return [];
+    return respaldo;
   }
 }
 
@@ -19,9 +35,12 @@ export async function guardarProducto(
   p: ProductoPos,
   extra?: { ajuste?: boolean; ubicacion?: string }
 ) {
-  const res = await fetch('/api/productos', {
+  const { fetchRed } = await import('@/lib/red');
+  const res = await fetchRed('/api/productos', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...encabezadoSupervisor() },
+    timeoutMs: 18000,
+    reintentos: 1,
     body: JSON.stringify({
       ...p,
       ajuste: extra?.ajuste || undefined,

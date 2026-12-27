@@ -40,12 +40,17 @@ export function MovimientoForm({
     const valor = parseMontoInput(monto);
     if (valor <= 0) return;
     setBusy(true);
-    const ok = await registrarMovimientoCaja({
-      naturaleza: tipoANaturaleza(tipo),
-      monto: valor,
-      bolsillo: bolsilloOk(cuenta),
-      nota,
-    });
+    let ok = false;
+    try {
+      ok = await registrarMovimientoCaja({
+        naturaleza: tipoANaturaleza(tipo),
+        monto: valor,
+        bolsillo: bolsilloOk(cuenta),
+        nota,
+      });
+    } catch {
+      ok = false;
+    }
     setBusy(false);
     if (!ok) return;
     sonarCobro();

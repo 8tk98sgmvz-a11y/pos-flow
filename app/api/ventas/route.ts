@@ -99,6 +99,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Fiado requiere cliente' }, { status: 400 });
     }
 
+    const yaGuardada = await get('SELECT * FROM ventas WHERE id = ? AND "cuentaId" = ?', [id, cuentaId]);
+    if (yaGuardada) {
+      return NextResponse.json({ ...yaGuardada, repetida: true });
+    }
+
     const pago = await transaction(async (tx) => {
       if (tarjetaCodigo) {
         const card = await tx.get<{ id: string; saldo: number; estado: string }>(

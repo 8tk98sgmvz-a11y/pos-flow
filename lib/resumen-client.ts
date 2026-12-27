@@ -88,7 +88,7 @@ const CACHE = 'retailos_resumen';
 
 export function readResumenCache(): Resumen {
   try {
-    const raw = sessionStorage.getItem(CACHE);
+    const raw = localStorage.getItem(CACHE) || sessionStorage.getItem(CACHE);
     if (raw) return { ...emptyResumen, ...(JSON.parse(raw) as Partial<Resumen>) };
   } catch {
     /* ignore */
@@ -98,6 +98,7 @@ export function readResumenCache(): Resumen {
 
 export function writeResumenCache(data: Resumen) {
   try {
+    localStorage.setItem(CACHE, JSON.stringify(data));
     sessionStorage.setItem(CACHE, JSON.stringify(data));
   } catch {
     /* ignore */

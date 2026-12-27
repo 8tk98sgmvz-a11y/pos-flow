@@ -32,7 +32,7 @@ import { guardarEspera, leerEspera, type VentaEspera } from './espera';
 import { calcularDivision, textoPartes, type FilaDivision } from './partes';
 import { efectivoCorto, recibidoDe, vueltoDe } from './efectivo';
 import { filtrarProductos } from './filtrar';
-import { cargarProductos, guardarProducto } from './productos';
+import { cargarProductos, guardarProducto, guardarProductosCache, leerProductosCache } from './productos';
 import { mismoProducto } from '@/lib/clave-producto';
 import { imprimirTicket } from './ticket';
 import type { ItemCarrito, ProductoPos, TicketSnap, VentaHoy } from './tipos';
@@ -79,7 +79,10 @@ export function usePos() {
   const busy = useRef(false);
 
   const recargar = async () => {
-    setProductos(await cargarProductos());
+    const { pendientesCola } = await import('@/lib/cola-red');
+    if (pendientesCola()) return;
+    const rows = await cargarProductos();
+    setProductos((prev) => (rows.length || !prev.length ? rows : prev));
   };
 
   const recargarVentas = async () => {
@@ -87,6 +90,8 @@ export function usePos() {
   };
 
   useEffect(() => {
+    const cache = leerProductosCache();
+    if (cache.length) setProductos(cache);
     const cargarPasarela = () => {
       void listarPasarelas().then((filas) => {
         setPasarela(filas.find((p) => p.activo) ?? filas.find((p) => p.proveedor === 'manual') ?? null);
@@ -472,7 +477,11 @@ export function usePos() {
     setPagador('');
     setNotaVenta('');
     setDividido(false);
-    setProductos((prev) => descontarEn(prev, items, ubicacion));
+    setProductos((prev) => {
+      const next = descontarEn(prev, items, ubicacion);
+      guardarProductosCache(next);
+      return next;
+    });
     anotarPendiente({
       id: ventaId,
       createdAt,
@@ -498,10 +507,14 @@ export function usePos() {
         ubicacion,
         partes,
       });
-      if (venta?.pago) {
-        setToast(`Cobrado S/ ${Number(venta.pago.montoBruto).toFixed(2)} · neto S/ ${Number(venta.pago.montoNeto).toFixed(2)}`);
+      if (venta?.enCola) {
+        setToast('Venta guardada en el equipo. Se enviará cuando mejore el internet.');
+      } else {
+        quitarPendiente(ventaId);
+        if (venta?.pago) {
+          setToast(`Cobrado S/ ${Number(venta.pago.montoBruto).toFixed(2)} · neto S/ ${Number(venta.pago.montoNeto).toFixed(2)}`);
+        }
       }
-      quitarPendiente(ventaId);
       runAfterSale(items.filter((i) => !String(i.id).startsWith('rapida-')));
       void recargarVentas();
       pingLive();
@@ -553,7 +566,11 @@ export function usePos() {
     setFiadoOpen(false);
     setClienteFiado('');
     setTelFiado('');
-    setProductos((prev) => descontarEn(prev, items, ubicacion));
+    setProductos((prev) => {
+      const next = descontarEn(prev, items, ubicacion);
+      guardarProductosCache(next);
+      return next;
+    });
     anotarPendiente({
       id: ventaId,
       createdAt,
@@ -565,7 +582,7 @@ export function usePos() {
     setToast('Fiado registrado · no entra a caja');
 
     try {
-      await registrarVenta({
+      const venta = await registrarVenta({
         id: ventaId,
         createdAt,
         canal: 'FIADO',
@@ -577,7 +594,8 @@ export function usePos() {
         fiado: { cliente, telefono: tel },
         ubicacion,
       });
-      quitarPendiente(ventaId);
+      if (venta?.enCola) setToast('Fiado guardado en el equipo. Se enviará cuando mejore el internet.');
+      else quitarPendiente(ventaId);
       runAfterSale(items);
       void recargarVentas();
       pingLive();

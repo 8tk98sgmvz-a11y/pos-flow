@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { Button, Card, Input, Text } from '@/components/ui';
 import { limpiarVistaLocal } from '@/lib/centro/sesion';
 import { negocioConfigurado } from '@/lib/negocio';
+import { fetchRed } from '@/lib/red';
+import { guardarSesionLocal } from '@/lib/sesion-local';
 
 export default function LoginPage() {
   const [correo, setCorreo] = useState('');
@@ -19,16 +21,19 @@ export default function LoginPage() {
     setError('');
     try {
       limpiarVistaLocal();
-      const res = await fetch(crear ? '/api/cuenta' : '/api/sesion', {
+      const res = await fetchRed(crear ? '/api/cuenta' : '/api/sesion', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ correo, clave }),
+        timeoutMs: 20000,
+        reintentos: 1,
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(String(data.error || (crear ? 'No se pudo crear la cuenta' : 'No se pudo entrar')));
         return;
       }
+      guardarSesionLocal(String(data.nombre || ''));
       if (crear) {
         router.push('/onboarding');
         return;
@@ -36,7 +41,7 @@ export default function LoginPage() {
       const listo = await negocioConfigurado();
       router.push(listo === false ? '/onboarding' : '/');
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : crear ? 'No se pudo crear la cuenta' : 'No se pudo entrar');
+      setError('Internet lento. No se pudo entrar todavía. Inténtalo de nuevo.');
     } finally {
       setOcupado(false);
     }

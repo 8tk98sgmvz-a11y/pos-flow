@@ -11,9 +11,9 @@ const VACIO: Negocio = { nombre: '', ruc: '', whatsapp: '', yape: '' };
 
 export async function leerNegocio(): Promise<Negocio> {
   try {
-    const res = await fetch('/api/negocio', { cache: 'no-store' });
-    if (!res.ok) return VACIO;
-    const data = await res.json();
+    const { cachedGetJson } = await import('@/lib/fetch-cache');
+    const data = await cachedGetJson<Partial<Negocio>>('/api/negocio', 15_000);
+    if (!data) return VACIO;
     return { ...VACIO, ...data };
   } catch {
     return VACIO;
@@ -27,7 +27,8 @@ export function negocioListo(n: Negocio) {
 /** true si ya hay nombre. null si no se pudo leer, para no mandar al onboarding por un fallo. */
 export async function negocioConfigurado(): Promise<boolean | null> {
   try {
-    const res = await fetch('/api/negocio', { cache: 'no-store' });
+    const { fetchRed } = await import('@/lib/red');
+    const res = await fetchRed('/api/negocio', { cache: 'no-store', timeoutMs: 18000, reintentos: 1 });
     if (!res.ok) return null;
     const data = await res.json();
     return negocioListo({ ...VACIO, ...data });

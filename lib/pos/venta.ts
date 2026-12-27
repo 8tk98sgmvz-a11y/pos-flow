@@ -30,9 +30,8 @@ export async function postVenta(
 
 export async function listarVentasHoy(): Promise<VentaHoy[]> {
   try {
-    const res = await fetch('/api/ventas', { cache: 'no-store' });
-    if (!res.ok) return [];
-    const rows = await res.json();
+    const { cachedGetJson } = await import('@/lib/fetch-cache');
+    const rows = await cachedGetJson<Array<VentaHoy & { estado?: string }>>('/api/ventas', 6_000);
     if (!Array.isArray(rows)) return [];
     const hoy = diaNegocio();
     return rows

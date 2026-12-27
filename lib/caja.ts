@@ -32,9 +32,8 @@ type IngresoInput = {
 
 async function fetchJson<T>(url: string): Promise<T[]> {
   try {
-    const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) return [];
-    const data = await res.json();
+    const { cachedGetJson } = await import('@/lib/fetch-cache');
+    const data = await cachedGetJson<T[]>(url, 6_000);
     return Array.isArray(data) ? data : [];
   } catch {
     return [];

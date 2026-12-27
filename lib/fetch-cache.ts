@@ -1,4 +1,7 @@
-/** Caché en memoria de corta vida para GETs: navegación < 0.5s. */
+/** Caché en memoria y en el equipo: la pantalla pinta aunque el internet vaya lento. */
+
+import { guardarLocal, leerLocal } from '@/lib/cache-local';
+import { fetchRed } from '@/lib/red';
 
 type Entry = { at: number; data: unknown };
 
@@ -17,6 +20,7 @@ export function readCache<T>(key: string, ttl = DEFAULT_TTL): T | null {
 
 export function writeCache(key: string, data: unknown) {
   store.set(key, { at: Date.now(), data });
+  guardarLocal(key, data);
 }
 
 export function bustCache(prefix?: string) {
@@ -30,15 +34,22 @@ export function bustCache(prefix?: string) {
 }
 
 export async function cachedGetJson<T>(url: string, ttl = DEFAULT_TTL): Promise<T | null> {
-  const cached = readCache<T>(url, ttl);
-  if (cached != null) return cached;
+  const fresco = (() => {
+    const hit = store.get(url);
+    if (hit && Date.now() - hit.at <= ttl) return hit.data as T;
+    return null;
+  })();
+  if (fresco != null) return fresco;
+
+  const respaldo = leerLocal<T>(url);
+
   try {
-    const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) return null;
+    const res = await fetchRed(url, { cache: 'no-store', timeoutMs: 18000, reintentos: 1 });
+    if (!res.ok) return respaldo;
     const data = (await res.json()) as T;
     writeCache(url, data);
     return data;
   } catch {
-    return null;
+    return respaldo;
   }
 }

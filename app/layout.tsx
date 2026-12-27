@@ -4,6 +4,7 @@ import "./globals.css";
 import { FeedbackBoot } from "@/components/feedback-boot";
 import GuardarServidor from "@/components/GuardarServidor";
 import { RouteBoundary } from "@/components/route-boundary";
+import { RedBoot } from "@/components/red-boot";
 import { TemaBoot } from "@/components/tema-boot";
 import { StoreProvider } from "@/lib/store";
 
@@ -38,6 +39,7 @@ export default function RootLayout({
       <body className="min-h-screen bg-background font-sans text-foreground antialiased">
         <StoreProvider>
           <TemaBoot />
+          <RedBoot />
           <FeedbackBoot />
           <GuardarServidor />
           <RouteBoundary>{children}</RouteBoundary>

@@ -1,4 +1,6 @@
 import { bustCache } from '@/lib/fetch-cache';
+import { encolarEscritura, respuestaEnCola, sincronizarCola } from '@/lib/cola-red';
+import { esFalloDeRed, fetchRed } from '@/lib/red';
 
 const KEY = '__retailos_ping';
 const EVENT = 'retailos-live';
@@ -34,12 +36,32 @@ export function onLive(cb: () => void, debounceMs = 160) {
   };
 }
 
+function sePuedeEncolar(url: string) {
+  return url.startsWith('/api/caja') || url.startsWith('/api/ventas');
+}
+
 export async function apiSend(url: string, method: 'POST' | 'PATCH', body: unknown) {
-  const res = await fetch(url, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  pingLive();
-  return res;
+  const id =
+    body && typeof body === 'object' && 'id' in body && (body as { id?: unknown }).id
+      ? String((body as { id?: unknown }).id)
+      : `${method}:${url}:${Date.now()}`;
+  try {
+    const res = await fetchRed(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      timeoutMs: 20000,
+      reintentos: 1,
+    });
+    pingLive();
+    void sincronizarCola();
+    return res;
+  } catch (error) {
+    if (sePuedeEncolar(url) && esFalloDeRed(error)) {
+      encolarEscritura({ id, url, method, body });
+      pingLive();
+      return respuestaEnCola(id);
+    }
+    throw error instanceof Error ? error : new Error('Internet lento. Inténtalo de nuevo.');
+  }
 }
