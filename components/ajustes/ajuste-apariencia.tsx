@@ -1,6 +1,7 @@
 'use client';
 
 import { GlassPillGroup } from '@/components/ui';
+import { BotonInstalar, useAppStandalone } from '@/components/pwa/boton-instalar';
 import { usePreferencias } from '@/lib/ajustes/use-preferencias';
 import type { NivelCristal } from '@/lib/ajustes/preferencias';
 import { AjusteFila } from './ajuste-fila';
@@ -9,6 +10,7 @@ import { AjusteSwitch } from './ajuste-switch';
 
 export function AjusteApariencia() {
   const { p, poner } = usePreferencias();
+  const standalone = useAppStandalone();
 
   return (
     <AjustePanel titulo="Apariencia y sistema" ayuda="Modo oscuro, cristal, contraste y sonido.">
@@ -33,6 +35,11 @@ export function AjusteApariencia() {
       <AjusteFila titulo="Sonido" ayuda="Tick del selector de fechas.">
         <AjusteSwitch label="Sonido" checked={p.sonido} onChange={(v) => poner({ sonido: v })} />
       </AjusteFila>
+      {standalone ? null : (
+        <AjusteFila titulo="Instalar app" ayuda="Ábrela a pantalla completa en el teléfono.">
+          <BotonInstalar />
+        </AjusteFila>
+      )}
       <AjusteFila titulo="Versión" ayuda="POS Flow">
         <span className="text-[13px] text-muted">1.0.0</span>
       </AjusteFila>

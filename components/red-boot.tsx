@@ -15,7 +15,7 @@ export function RedBoot() {
     const timer = window.setInterval(sync, 12_000);
 
     if ('serviceWorker' in navigator) {
-      void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+      void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => undefined);
     }
 
     return () => {

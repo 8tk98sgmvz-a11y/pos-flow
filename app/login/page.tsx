@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, Card, Input, Text } from '@/components/ui';
+import { BotonInstalar } from '@/components/pwa/boton-instalar';
 import { limpiarVistaLocal } from '@/lib/centro/sesion';
 import { negocioConfigurado } from '@/lib/negocio';
 import { fetchRed } from '@/lib/red';
@@ -93,7 +94,7 @@ export default function LoginPage() {
         </form>
         <button
           type="button"
-          className="mt-ds-4 text-caption text-muted"
+          className="mt-ds-4 block text-caption text-muted"
           onClick={() => {
             setCrear((v) => !v);
             setError('');
@@ -101,6 +102,7 @@ export default function LoginPage() {
         >
           {crear ? 'Ya tengo cuenta' : 'Crear cuenta nueva'}
         </button>
+        <BotonInstalar discreto />
       </Card>
     </div>
   );
