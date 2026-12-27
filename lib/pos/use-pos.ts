@@ -418,10 +418,6 @@ export function usePos() {
         setToast(`En efectivo faltan S/ ${(division.efectivo - rec).toFixed(2)}`);
         return;
       }
-      if (division.partes.some((p) => p.canal !== 'EFECTIVO') && !pagador.trim()) {
-        setToast('Escribe el nombre completo');
-        return;
-      }
     } else if (cobraConLink) {
       if (carrito.some((i) => String(i.id).startsWith('rapida-'))) {
         setToast('El link cobra productos del catálogo');
@@ -447,11 +443,6 @@ export function usePos() {
       setToast(`En efectivo faltan S/ ${(total - rec).toFixed(2)}`);
       return;
     }
-    if (!dividido && pideNombre(metodoPago) && !pagador.trim()) {
-      setToast('Escribe el nombre completo');
-      return;
-    }
-
     const items = carrito;
     const partes = dividido ? division.partes : undefined;
     const canal = dividido ? 'MIXTO' : toCanal(metodoPago);

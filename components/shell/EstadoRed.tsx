@@ -13,13 +13,11 @@ export function EstadoRed() {
     return onEstadoRed(sync);
   }, []);
 
-  if (estado.enLinea && !estado.lenta && !estado.pendientes) return null;
+  if (estado.enLinea && !estado.pendientes) return null;
 
   const texto = !estado.enLinea
     ? 'Sin internet · el equipo sigue trabajando'
-    : estado.pendientes
-      ? `${estado.pendientes} por enviar`
-      : 'Internet lento';
+    : `${estado.pendientes} por enviar`;
 
   return (
     <div

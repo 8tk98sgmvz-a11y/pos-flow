@@ -4,8 +4,6 @@ import type { PosCheckoutProps } from './pos-checkout-props';
 import { PosTotals } from './pos-totals';
 
 export function PosCheckout(p: PosCheckoutProps) {
-  const faltaNombre = p.pidePagador && !p.pagador.trim();
-
   return (
     <div>
       <PosTotals total={p.total} />
@@ -35,7 +33,7 @@ export function PosCheckout(p: PosCheckoutProps) {
         variant="primary"
         className="mt-4 h-14 w-full rounded-xl text-[16px] font-semibold tracking-[-0.02em]"
         onClick={p.onCobrar}
-        disabled={p.vacio || p.efectivoCorto || faltaNombre || p.bloqueado}
+        disabled={p.vacio || p.efectivoCorto || p.bloqueado}
       >
         {p.efectivoCorto ? 'Falta efectivo' : p.textoCobrar || 'Cobrar'}
       </Button>

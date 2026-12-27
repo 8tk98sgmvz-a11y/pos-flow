@@ -26,7 +26,7 @@ export function PosCheckoutFields(p: PosCheckoutProps) {
       {p.pidePagador ? (
         <div className="mt-3">
           <Input
-            label="Nombre completo"
+            label="Quién paga (opcional)"
             value={p.pagador}
             onChange={(e) => p.onPagador(e.target.value)}
             placeholder="Quién paga"
