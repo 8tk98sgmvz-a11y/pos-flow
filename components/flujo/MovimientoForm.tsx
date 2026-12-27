@@ -8,6 +8,7 @@ import { registrarMovimientoCaja } from '@/lib/services/caja';
 import { TIPOS_MOV, tipoANaturaleza, type TipoMovUi } from '@/lib/flujo/naturaleza';
 import { leerUltimoBolsillo } from '@/lib/flujo/preferencias';
 import type { MovimientoVoz } from '@/lib/flujo/interpretar-voz';
+import { vibrarToque } from '@/lib/feedback';
 import { sonarCobro } from '@/lib/sonido';
 import { MovimientoBolsilloCampo } from './MovimientoBolsilloCampo';
 import { MovimientoBolsilloSheet } from './MovimientoBolsilloSheet';
@@ -48,6 +49,7 @@ export function MovimientoForm({
     setBusy(false);
     if (!ok) return;
     sonarCobro();
+    if (tipo === 'entrada') vibrarToque();
     onListo();
   };
 

@@ -1,8 +1,19 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { BotonLinterna, RuedaZoom } from '@/components/inventario/rueda-zoom';
 import { triggerFeedback, prepararFeedback } from '@/lib/feedback';
-import { leerVideo } from '@/lib/inventario/lector';
+import {
+  abrirCamaraTrasera,
+  aplicarZoom,
+  enfocarContinuo,
+  enfocarEn,
+  leerVideo,
+  limitarZoom,
+  linterna,
+  puedeLinterna,
+  ZOOM_MIN,
+} from '@/lib/inventario/lector';
 
 export function EscanerCodigo({
   onCodigo,
@@ -12,23 +23,30 @@ export function EscanerCodigo({
   onCerrar: () => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const listoRef = useRef(false);
   const onCodigoRef = useRef(onCodigo);
+  const zoomRef = useRef(ZOOM_MIN);
+  const zoomHwRef = useRef(false);
+  const hojaRef = useRef<HTMLElement>(null);
+  const pellizcoRef = useRef<{ dist: number; zoom: number } | null>(null);
   const [camara, setCamara] = useState<'pidiendo' | 'live' | 'denegada'>('pidiendo');
   const [manual, setManual] = useState('');
+  const [zoom, setZoom] = useState(ZOOM_MIN);
+  const [zoomHw, setZoomHw] = useState(false);
+  const [torchOk, setTorchOk] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
+  const [hojaAlto, setHojaAlto] = useState(180);
+  const [foco, setFoco] = useState<{ x: number; y: number } | null>(null);
   onCodigoRef.current = onCodigo;
 
   useEffect(() => {
     let cancelado = false;
     let parar: { stop: () => void } | null = null;
-    const streamRef = { current: null as MediaStream | null };
     const video = videoRef.current;
     void (async () => {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
-          audio: false,
-        });
+        const stream = await abrirCamaraTrasera();
         if (cancelado) {
           stream.getTracks().forEach((t) => t.stop());
           return;
@@ -40,13 +58,25 @@ export function EscanerCodigo({
           video.playsInline = true;
           await video.play();
           if (!cancelado) setCamara('live');
-          parar = await leerVideo(video, (codigo) => {
-            if (listoRef.current) return;
-            listoRef.current = true;
-            prepararFeedback();
-            triggerFeedback('scan_success');
-            onCodigoRef.current(codigo);
+          const pista = stream.getVideoTracks()[0];
+          setTorchOk(puedeLinterna(pista));
+          void enfocarContinuo(pista);
+          void aplicarZoom(pista, zoomRef.current).then((hw) => {
+            if (cancelado) return;
+            zoomHwRef.current = hw;
+            setZoomHw(hw);
           });
+          parar = await leerVideo(
+            video,
+            (codigo) => {
+              if (listoRef.current) return;
+              listoRef.current = true;
+              prepararFeedback();
+              triggerFeedback('scan_success');
+              onCodigoRef.current(codigo);
+            },
+            () => (zoomHwRef.current ? 1 : zoomRef.current)
+          );
         } else if (!cancelado) {
           setCamara('live');
         }
@@ -58,14 +88,91 @@ export function EscanerCodigo({
       cancelado = true;
       parar?.stop();
       streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
       if (video) video.srcObject = null;
     };
   }, []);
 
+  useEffect(() => {
+    zoomRef.current = zoom;
+    const pista = streamRef.current?.getVideoTracks()[0];
+    const id = window.setTimeout(() => {
+      void aplicarZoom(pista, zoom).then((hw) => {
+        zoomHwRef.current = hw;
+        setZoomHw(hw);
+      });
+    }, 30);
+    return () => window.clearTimeout(id);
+  }, [zoom]);
+
+  useEffect(() => {
+    const hoja = hojaRef.current;
+    if (!hoja) return;
+    const medir = () => setHojaAlto(Math.round(hoja.getBoundingClientRect().height));
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(hoja);
+    return () => ro.disconnect();
+  }, []);
+
+  function fijarZoom(siguiente: number) {
+    setZoom(limitarZoom(siguiente));
+  }
+
+  function distanciaToques(toques: { [i: number]: { clientX: number; clientY: number } | undefined }) {
+    const a = toques[0];
+    const b = toques[1];
+    if (!a || !b) return 0;
+    return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  }
+
   return (
-    <div className="fixed inset-0 z-[80] bg-[#050505] text-white">
-      <style>{`@keyframes escaner-linea { 0%,100%{ top: 14%; opacity: .35 } 50%{ top: 84%; opacity: 1 } }`}</style>
-      <video ref={videoRef} className="absolute inset-0 h-full w-full object-cover" muted playsInline />
+    <div
+      className="fixed inset-0 z-[80] bg-[#050505] text-white"
+      onTouchStart={(e) => {
+        if (e.touches.length === 2) pellizcoRef.current = { dist: distanciaToques(e.touches), zoom };
+      }}
+      onTouchMove={(e) => {
+        const pellizco = pellizcoRef.current;
+        if (!pellizco || e.touches.length !== 2) return;
+        const dist = distanciaToques(e.touches);
+        if (pellizco.dist < 8) return;
+        fijarZoom(pellizco.zoom * (dist / pellizco.dist));
+      }}
+      onTouchEnd={() => {
+        pellizcoRef.current = null;
+      }}
+    >
+      <style>{`
+        @keyframes escaner-linea { 0%,100%{ top: 14%; opacity: .35 } 50%{ top: 84%; opacity: 1 } }
+        @keyframes escaner-foco { 0%{ transform: scale(1.25); opacity: .2 } 100%{ transform: scale(1); opacity: 1 } }
+      `}</style>
+      <div className="absolute inset-0 overflow-hidden">
+        <video
+          ref={videoRef}
+          className="absolute inset-0 h-full w-full object-cover"
+          style={!zoomHw && zoom > 1 ? { transform: `scale(${zoom})` } : undefined}
+          muted
+          playsInline
+        />
+      </div>
+      <div
+        className="absolute inset-0"
+        onPointerUp={(e) => {
+          const caja = e.currentTarget.getBoundingClientRect();
+          const x = (e.clientX - caja.left) / caja.width;
+          const y = (e.clientY - caja.top) / caja.height;
+          setFoco({ x: e.clientX, y: e.clientY });
+          window.setTimeout(() => setFoco(null), 700);
+          void enfocarEn(streamRef.current?.getVideoTracks()[0], x, y);
+        }}
+      />
+      {foco ? (
+        <span
+          className="pointer-events-none absolute z-10 h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-amber-200"
+          style={{ left: foco.x, top: foco.y, animation: 'escaner-foco 180ms ease-out' }}
+        />
+      ) : null}
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_30%,rgba(0,0,0,0.62)_80%)]" />
 
       <header className="absolute inset-x-0 top-0 flex items-center justify-between px-4 pb-6 pt-[max(0.8rem,env(safe-area-inset-top))]">
@@ -83,7 +190,7 @@ export function EscanerCodigo({
         </button>
       </header>
 
-      <div className="pointer-events-none absolute inset-0 flex items-center justify-center pb-28">
+      <div className="pointer-events-none absolute inset-0 flex items-center justify-center" style={{ paddingBottom: hojaAlto + 132 }}>
         <div className="relative h-[34vh] w-[76vw] max-w-[380px] rounded-[28px] border border-white/15">
           <span className="absolute -left-px -top-px h-9 w-9 rounded-tl-[28px] border-l-[3px] border-t-[3px] border-white" />
           <span className="absolute -right-px -top-px h-9 w-9 rounded-tr-[28px] border-r-[3px] border-t-[3px] border-white" />
@@ -96,7 +203,26 @@ export function EscanerCodigo({
         </div>
       </div>
 
-      <section className="absolute inset-x-0 bottom-0 rounded-t-[28px] border-t border-white/10 bg-[#0B0B0B]/92 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl">
+      <div
+        className="pointer-events-none absolute inset-x-0 z-20 flex items-center justify-center gap-7 px-6"
+        style={{ bottom: hojaAlto + 10 }}
+      >
+        <div className="pointer-events-auto">
+          <BotonLinterna
+            activa={torchOn}
+            disponible={torchOk}
+            onClick={() => {
+              void linterna(streamRef.current?.getVideoTracks()[0], !torchOn).then((ok) => ok && setTorchOn((v) => !v));
+            }}
+          />
+        </div>
+        <div className="pointer-events-auto">
+          <RuedaZoom valor={zoom} onChange={fijarZoom} />
+        </div>
+        <span className="h-[72px] w-[72px]" aria-hidden />
+      </div>
+
+      <section ref={hojaRef} className="absolute inset-x-0 bottom-0 rounded-t-[28px] border-t border-white/10 bg-[#0B0B0B]/92 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl">
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20" />
         <p className="text-[13px] text-white/75">
           {camara === 'denegada'

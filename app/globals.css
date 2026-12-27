@@ -1,5 +1,6 @@
 @import "./tokens.css";
 @import "../styles/glass-tokens.css";
+@import "../styles/dark-theme.css";
 
 @tailwind base;
 @tailwind components;

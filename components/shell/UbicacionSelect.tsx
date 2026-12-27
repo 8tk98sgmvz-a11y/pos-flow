@@ -1,5 +1,6 @@
 'use client';
 
+import { feedbackToque, prepararFeedback } from '@/lib/feedback';
 import { guardarUbicacion, useUbicacion, type UbicacionActiva } from '@/lib/shell/ubicacion';
 
 const LUGARES: UbicacionActiva[] = ['Tienda', 'Almacén'];
@@ -21,7 +22,12 @@ export function UbicacionSelect() {
             key={id}
             type="button"
             aria-pressed={activo}
-            onClick={() => guardarUbicacion(id)}
+            onClick={() => {
+              if (u === id) return;
+              prepararFeedback();
+              feedbackToque();
+              guardarUbicacion(id);
+            }}
             className={`h-8 rounded-[10px] px-2.5 text-[12px] font-semibold tracking-[-0.01em] ${
               activo
                 ? 'bg-[#1A1A1A] text-white shadow-[0_1px_2px_rgba(16,24,40,0.18)]'

@@ -1,5 +1,8 @@
 export const FORMATOS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code'] as const;
 
+export const ZOOM_MIN = 1;
+export const ZOOM_MAX = 3;
+
 type Detector = {
   detect: (source: CanvasImageSource) => Promise<Array<{ rawValue?: string }>>;
 };
@@ -54,12 +57,18 @@ function capsDe(track: MediaStreamTrack | undefined) {
   return track?.getCapabilities?.() as Caps | undefined;
 }
 
-/** Recorte del visor. 2 acerca el centro para códigos chicos sin pedir otro permiso. */
+export function limitarZoom(nivel: number) {
+  if (!Number.isFinite(nivel)) return ZOOM_MIN;
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(nivel * 10) / 10));
+}
+
+/** Recorte del visor. El zoom digital acerca el centro para códigos chicos. */
 function cuadro(video: HTMLVideoElement, acercar: number) {
   const vw = video.videoWidth;
   const vh = video.videoHeight;
-  const escala = acercar >= 2 ? 0.4 : 0.72;
-  const alto = acercar >= 2 ? 0.28 : 0.46;
+  const z = Math.max(1, acercar);
+  const escala = Math.max(0.26, 0.72 / z);
+  const alto = Math.max(0.16, 0.46 / z);
   const cw = Math.max(1, Math.floor(vw * escala));
   const ch = Math.max(1, Math.floor(vh * alto));
   return { cw, ch, sx: Math.floor((vw - cw) / 2), sy: Math.floor((vh - ch) / 2) };
@@ -73,7 +82,7 @@ function pintar(video: HTMLVideoElement, acercar: number, reforzar = false) {
   const ctx = canvas.getContext('2d', { willReadFrequently: reforzar });
   if (!ctx || video.readyState < 2 || video.videoWidth < 1) return null;
   const { cw, ch, sx, sy } = cuadro(video, acercar);
-  const dw = acercar >= 2 ? 800 : 640;
+  const dw = acercar >= 1.8 ? 880 : 720;
   const dh = Math.max(1, Math.round((dw * ch) / cw));
   canvas.width = dw;
   canvas.height = dh;
@@ -132,12 +141,14 @@ export async function leerVideo(
   if (nativo) {
     let vivo = true;
     let ocupado = false;
+    let cuadroN = 0;
     const tick = async () => {
       if (!vivo || ocupado) return;
       ocupado = true;
+      cuadroN += 1;
       try {
         if (video.readyState >= 2) {
-          const fuente = acercar() >= 2 ? pintar(video, 2) || video : video;
+          const fuente = pintar(video, acercar(), cuadroN % 5 === 0) || video;
           const codes = await nativo.detect(fuente);
           const value = String(codes[0]?.rawValue || '').trim();
           if (value) onCodigo(value);
@@ -153,6 +164,39 @@ export async function leerVideo(
     return { stop: () => { vivo = false; } };
   }
   return leerConZxing(video, onCodigo, acercar);
+}
+
+export async function abrirCamaraTrasera() {
+  const intentos: MediaStreamConstraints[] = [
+    {
+      video: {
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
+        frameRate: { ideal: 30 },
+      },
+      audio: false,
+    },
+    {
+      video: {
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+        frameRate: { ideal: 30 },
+      },
+      audio: false,
+    },
+    { video: { facingMode: { ideal: 'environment' } }, audio: false },
+  ];
+  let ultimo: unknown;
+  for (const opts of intentos) {
+    try {
+      return await navigator.mediaDevices.getUserMedia(opts);
+    } catch (e) {
+      ultimo = e;
+    }
+  }
+  throw ultimo instanceof Error ? ultimo : new Error('No se pudo abrir la cámara');
 }
 
 export async function linterna(track: MediaStreamTrack | undefined, on: boolean) {
@@ -196,19 +240,44 @@ export async function enfocarContinuo(track: MediaStreamTrack | undefined) {
   }
 }
 
-/** 2× usa el zoom del lente si el teléfono lo ofrece. Si no, el visor recorta el centro. */
-export async function aplicarZoom(track: MediaStreamTrack | undefined, nivel: 1 | 2) {
+export async function enfocarEn(track: MediaStreamTrack | undefined, x: number, y: number) {
+  if (!track) return;
+  const px = Math.min(1, Math.max(0, x));
+  const py = Math.min(1, Math.max(0, y));
+  try {
+    await track.applyConstraints({
+      advanced: [{ pointsOfInterest: [{ x: px, y: py }] } as MediaTrackConstraintSet],
+    });
+  } catch {
+    /* el teléfono no deja enfocar en un punto */
+  }
+  await enfocarContinuo(track);
+}
+
+export function zoomHardwareDisponible(track: MediaStreamTrack | undefined) {
+  const rango = capsDe(track)?.zoom;
+  if (!rango || typeof rango !== 'object') return false;
+  const min = Number(rango.min ?? 1);
+  const max = Number(rango.max ?? min);
+  return max > min + 0.05;
+}
+
+/** El zoom usa el lente si el teléfono lo ofrece. Si no, el visor recorta el centro. */
+export async function aplicarZoom(track: MediaStreamTrack | undefined, nivel: number) {
   if (!track) return false;
   const rango = capsDe(track)?.zoom;
   if (!rango || typeof rango !== 'object') return false;
   const min = Number(rango.min ?? 1);
   const max = Number(rango.max ?? min);
-  const objetivo = nivel === 1 ? min : Math.min(max, Math.max(min * 2, Math.min(2, max)));
-  if (nivel === 2 && objetivo <= min + 0.05) return false;
+  if (max <= min + 0.05) return false;
+  const z = limitarZoom(nivel);
+  const tope = Math.min(max, Math.max(min, min * ZOOM_MAX));
+  const t = (z - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN);
+  const objetivo = min + t * (tope - min);
   try {
     await track.applyConstraints({ advanced: [{ zoom: objetivo } as MediaTrackConstraintSet] });
     await enfocarContinuo(track);
-    return nivel === 2;
+    return true;
   } catch {
     return false;
   }

@@ -5,6 +5,7 @@ import { MovimientoMonto } from '@/components/flujo/MovimientoMonto';
 import { fmtDecimales, parseMontoInput } from '@/lib/flujo/monto-fmt';
 import { tipoANaturaleza, TIPOS_MOV, type TipoMovUi } from '@/lib/flujo/naturaleza';
 import { registrarMovimientoCaja } from '@/lib/services/caja';
+import { vibrarToque } from '@/lib/feedback';
 import { sonarCobro } from '@/lib/sonido';
 import { resolverCuentaCanal, type CanalCuenta, type CuentaBanco } from '@/lib/cuentas-banco';
 import { initialValuesVacios, type InitialValuesMovimiento } from '@/lib/voz/schema';
@@ -64,6 +65,7 @@ export function MovimientoModal({
     setBusy(false);
     if (!ok) return;
     sonarCobro();
+    if (tipo === 'entrada') vibrarToque();
     onListo();
     onCerrar();
   };

@@ -15,7 +15,7 @@ const META: Record<
   equipo: { ayuda: 'Accesos de la tienda', grupo: 'Negocio' },
   ubicaciones: { ayuda: 'Tienda y almacén activos', grupo: 'Negocio' },
   caja: { ayuda: 'Cómo se cuenta el efectivo al cerrar', grupo: 'Preferencias' },
-  apariencia: { ayuda: 'Cristal, sonido y contraste', grupo: 'Preferencias' },
+  apariencia: { ayuda: 'Modo oscuro, cristal, sonido y contraste', grupo: 'Preferencias' },
   cuenta: { ayuda: 'Correo y cierre de sesión', grupo: 'Preferencias' },
 };
 

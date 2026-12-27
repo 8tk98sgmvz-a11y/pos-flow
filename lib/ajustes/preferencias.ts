@@ -13,6 +13,7 @@ export type Preferencias = {
   sonido: boolean;
   cristal: NivelCristal;
   altoContraste: boolean;
+  modoOscuro: boolean;
 };
 
 const KEY = 'pos-ajustes';
@@ -29,6 +30,7 @@ export const PREFERENCIAS_BASE: Preferencias = {
   sonido: true,
   cristal: 'medio',
   altoContraste: false,
+  modoOscuro: false,
 };
 
 export function leerPreferencias(): Preferencias {

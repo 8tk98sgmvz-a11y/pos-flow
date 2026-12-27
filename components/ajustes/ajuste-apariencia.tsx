@@ -11,7 +11,10 @@ export function AjusteApariencia() {
   const { p, poner } = usePreferencias();
 
   return (
-    <AjustePanel titulo="Apariencia y sistema" ayuda="Cristal limpio, contraste y sonido.">
+    <AjustePanel titulo="Apariencia y sistema" ayuda="Modo oscuro, cristal, contraste y sonido.">
+      <AjusteFila titulo="Modo oscuro" ayuda="Todo el sistema en negro, con acento menta.">
+        <AjusteSwitch label="Modo oscuro" checked={p.modoOscuro} onChange={(v) => poner({ modoOscuro: v })} />
+      </AjusteFila>
       <AjusteFila titulo="Cristal" ayuda="Más bajo = más transparente.">
         <GlassPillGroup
           label="Nivel de cristal"

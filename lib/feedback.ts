@@ -131,6 +131,26 @@ function vibrar(patron: number | number[]) {
   if (typeof navigator.vibrate === 'function') navigator.vibrate(patron);
 }
 
+/** Toque corto al girar la rueda de zoom o encender la linterna. */
+export function vibrarToque() {
+  if (typeof window === 'undefined') return;
+  vibrar(8);
+  hapticoIOS();
+}
+
+/** Clic audible y vibración: cambio de ubicación y cada toque de ingreso. */
+export function feedbackToque() {
+  if (typeof window === 'undefined') return;
+  vibrarToque();
+  if (!sonidoActivo()) return;
+  try {
+    const ac = audio();
+    beepFuerte(ac, ac.currentTime, 1480, 0.055, 0.72);
+  } catch {
+    /* sin audio */
+  }
+}
+
 /** iPhone no expone navigator.vibrate. El interruptor nativo de iOS 17.4+ dispara el Taptic. */
 function hapticoIOS() {
   if (typeof document === 'undefined') return;
@@ -145,6 +165,7 @@ function hapticoIOS() {
       input.type = 'checkbox';
       input.setAttribute('switch', '');
       input.setAttribute('aria-hidden', 'true');
+      input.setAttribute('tabindex', '-1');
       input.tabIndex = -1;
       label.appendChild(input);
       document.body.appendChild(label);

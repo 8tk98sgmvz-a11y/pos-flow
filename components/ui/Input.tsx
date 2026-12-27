@@ -22,7 +22,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         ref={ref}
         id={inputId}
         aria-invalid={error ? true : undefined}
-        className={`glass-field h-10 px-ds-3 text-body text-foreground placeholder:text-subtle outline-none [color-scheme:dark] focus:shadow-ds-focus ${
+        className={`glass-field h-10 px-ds-3 text-body text-foreground placeholder:text-subtle outline-none focus:shadow-ds-focus ${
           error ? 'border-danger/70' : ''
         } ${className}`}
         {...props}

@@ -4,7 +4,10 @@ import "./globals.css";
 import { FeedbackBoot } from "@/components/feedback-boot";
 import GuardarServidor from "@/components/GuardarServidor";
 import { RouteBoundary } from "@/components/route-boundary";
+import { TemaBoot } from "@/components/tema-boot";
 import { StoreProvider } from "@/lib/store";
+
+const TEMA_BOOT = `(function(){try{var p=JSON.parse(localStorage.getItem('pos-ajustes')||'{}');if(p.modoOscuro){var r=document.documentElement;r.classList.add('dark');r.dataset.theme='dark';r.style.colorScheme='dark';}}catch(e){}})();`;
 
 const inter = Inter({
   subsets: ["latin"],
@@ -28,9 +31,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es" className={`bg-background ${inter.variable} ${jetbrains.variable}`}>
+    <html lang="es" className={`bg-background ${inter.variable} ${jetbrains.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: TEMA_BOOT }} />
+      </head>
       <body className="min-h-screen bg-background font-sans text-foreground antialiased">
         <StoreProvider>
+          <TemaBoot />
           <FeedbackBoot />
           <GuardarServidor />
           <RouteBoundary>{children}</RouteBoundary>

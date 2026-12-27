@@ -36,7 +36,7 @@ export function BankAccountPicker({
             style={
               activa
                 ? { borderColor: cuenta.borde, backgroundColor: cuenta.fondo, boxShadow: `inset 0 0 0 1px ${cuenta.borde}` }
-                : { borderColor: 'rgba(0,0,0,0.10)', backgroundColor: '#ffffff' }
+                : { borderColor: 'rgb(var(--ds-color-border))', backgroundColor: 'rgb(var(--ds-color-surface))' }
             }
           >
             <BankLogo banco={cuenta.id} />

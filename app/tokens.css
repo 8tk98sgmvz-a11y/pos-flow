@@ -92,3 +92,45 @@
   --shop-drawer: #0d0d0d;
   --shop-drawer-active: #262626;
 }
+
+html.dark {
+  color-scheme: dark;
+
+  --ds-color-bg: 5 6 7; /* #050607 */
+  --ds-color-surface: 12 14 17; /* #0C0E11 */
+  --ds-color-raised: 20 23 28; /* #14171C */
+  --ds-color-overlay: 26 30 36; /* #1A1E24 */
+
+  --ds-color-fg: 244 240 232; /* #F4F0E8 */
+  --ds-color-muted: 168 163 154; /* #A8A39A */
+  --ds-color-subtle: 139 134 128;
+
+  --ds-color-primary: 61 220 151; /* #3DDC97 */
+  --ds-color-primary-hover: 43 184 124;
+  --ds-color-primary-muted: 61 220 151;
+
+  --ds-color-secondary: 20 23 28;
+  --ds-color-secondary-hover: 26 30 36;
+
+  --ds-color-success: 61 220 151;
+  --ds-color-danger: 255 107 90;
+  --ds-color-warning: 224 184 74;
+
+  --ds-color-border: 42 48 56; /* #2A3038 */
+  --ds-separator: #2A3038;
+
+  --ds-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.38);
+  --ds-shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.48);
+  --ds-shadow-focus: 0 0 0 3px rgba(61, 220, 151, 0.28);
+
+  --shop-border: #2A3038;
+  --shop-ink: #F4F0E8;
+  --shop-ink-hover: #3DDC97;
+  --shop-muted: #A8A39A;
+  --shop-bg: #050607;
+  --shop-card: #0C0E11;
+  --shop-raised: #14171C;
+  --shop-success: #3DDC97;
+  --shop-drawer: #050607;
+  --shop-drawer-active: #14171C;
+}
