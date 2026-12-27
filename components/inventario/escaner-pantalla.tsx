@@ -16,11 +16,13 @@ import {
   aplicarZoom,
   enfocarContinuo,
   enfocarEn,
+  factorZoomCss,
   leerVideo,
   limitarZoom,
   linterna,
   puedeLinterna,
-  ZOOM_MIN,
+  rangoZoom,
+  ZOOM_BASE,
 } from '@/lib/inventario/lector';
 import {
   agregarAporte,
@@ -69,8 +71,9 @@ export function EscanerPantalla({
   const streamRef = useRef<MediaStream | null>(null);
   const wedgeRef = useRef<HTMLInputElement>(null);
   const nombreRef = useRef<HTMLInputElement>(null);
-  const zoomRef = useRef(ZOOM_MIN);
+  const zoomRef = useRef(ZOOM_BASE);
   const zoomHwRef = useRef(false);
+  const zoomMaxHwRef = useRef(ZOOM_BASE);
   const hojaRef = useRef<HTMLElement>(null);
   const pellizcoRef = useRef<{ dist: number; zoom: number } | null>(null);
   const catalogoRef = useRef<ProductoConteo[]>([]);
@@ -98,8 +101,8 @@ export function EscanerPantalla({
   const [precio, setPrecio] = useState('');
   const [costo, setCosto] = useState('');
   const [stockInicial, setStockInicial] = useState('1');
-  const [zoom, setZoom] = useState(ZOOM_MIN);
-  const [zoomHw, setZoomHw] = useState(false);
+  const [zoom, setZoom] = useState(ZOOM_BASE);
+  const [zoomCss, setZoomCss] = useState(1);
   const [hojaAlto, setHojaAlto] = useState(240);
   const [foco, setFoco] = useState<{ x: number; y: number } | null>(null);
   const [filtro, setFiltro] = useState('');
@@ -149,14 +152,18 @@ export function EscanerPantalla({
         setCamara('live');
         if (video) {
           parar = await leerVideo(video, (codigo) => encolarRef.current(codigo), () =>
-            zoomHwRef.current ? 1 : zoomRef.current
+            zoomHwRef.current
+              ? Math.max(1, zoomRef.current / Math.max(1, zoomMaxHwRef.current))
+              : Math.max(1, zoomRef.current)
           );
         }
         void enfocarContinuo(pista);
+        const rango = rangoZoom(pista);
+        if (rango) zoomMaxHwRef.current = rango.max;
         void aplicarZoom(pista, zoomRef.current).then((hw) => {
           if (cancelado) return;
           zoomHwRef.current = hw;
-          setZoomHw(hw);
+          setZoomCss(factorZoomCss(zoomRef.current, hw, zoomMaxHwRef.current));
         });
       } catch {
         if (!cancelado) setCamara('denegada');
@@ -177,7 +184,7 @@ export function EscanerPantalla({
     const id = window.setTimeout(() => {
       void aplicarZoom(pista, zoom).then((hw) => {
         zoomHwRef.current = hw;
-        setZoomHw(hw);
+        setZoomCss(factorZoomCss(zoom, hw, zoomMaxHwRef.current));
       });
     }, 30);
     return () => window.clearTimeout(id);
@@ -543,7 +550,7 @@ export function EscanerPantalla({
         <video
           ref={videoRef}
           className="absolute inset-0 h-[100vh] w-[100vw] object-cover"
-          style={!zoomHw && zoom > 1 ? { transform: `scale(${zoom})` } : undefined}
+          style={zoomCss > 1 ? { transform: `scale(${zoomCss})`, transformOrigin: 'center center' } : undefined}
           playsInline
           muted
           autoPlay
@@ -669,10 +676,10 @@ export function EscanerPantalla({
       />
 
       <div
-        className="pointer-events-none absolute inset-x-0 z-20 flex items-center justify-center gap-7 px-6"
+        className="pointer-events-none absolute inset-x-0 z-20 flex items-end justify-center px-4"
         style={{ bottom: hojaAlto + 10 }}
       >
-        <div className="pointer-events-auto">
+        <div className="pointer-events-auto absolute left-4">
           <BotonLinterna
             activa={torchOn}
             disponible={torchOk}
@@ -688,7 +695,6 @@ export function EscanerPantalla({
         <div className="pointer-events-auto">
           <RuedaZoom valor={zoom} onChange={fijarZoom} />
         </div>
-        <span className="h-[72px] w-[72px]" aria-hidden />
       </div>
 
       <section ref={hojaRef} className="absolute inset-x-0 bottom-0 max-h-[46vh] overflow-y-auto rounded-t-[28px] border-t border-white/10 bg-[#0B0B0B]/92 px-4 pb-[max(0.9rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-18px_50px_rgba(0,0,0,0.45)] backdrop-blur-xl">

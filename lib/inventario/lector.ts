@@ -1,49 +1,17 @@
-export const FORMATOS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code'] as const;
+export const FORMATOS = ['qr_code', 'ean_13', 'code_128', 'upc_a'] as const;
 
-export const ZOOM_MIN = 1;
-export const ZOOM_MAX = 3;
+export const ZOOM_MIN = 0.5;
+export const ZOOM_BASE = 1;
+export const ZOOM_MAX = 8;
+export const ZOOM_PASOS = [0.5, 1, 2, 4, 8] as const;
+
+const DEBOUNCE_MS = 320;
 
 type Detector = {
   detect: (source: CanvasImageSource) => Promise<Array<{ rawValue?: string }>>;
 };
 
 type Controles = { stop: () => void };
-
-function soportaNativo() {
-  return typeof window !== 'undefined' && 'BarcodeDetector' in window;
-}
-
-function detectorNativo(): Detector | null {
-  const Ctor = (window as unknown as {
-    BarcodeDetector?: new (opts: { formats: string[] }) => Detector;
-  }).BarcodeDetector;
-  if (!Ctor) return null;
-  const listas = [
-    [...FORMATOS],
-    ['qr_code', 'ean_13', 'ean_8', 'code_128', 'code_39'],
-    ['qr_code', 'ean_13', 'code_128'],
-  ];
-  for (const formats of listas) {
-    try {
-      return new Ctor({ formats });
-    } catch {
-      /* este navegador no acepta algún formato */
-    }
-  }
-  return null;
-}
-
-function contraste(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  const frame = ctx.getImageData(0, 0, w, h);
-  const px = frame.data;
-  const factor = 1.28;
-  for (let i = 0; i < px.length; i += 4) {
-    px[i] = Math.max(0, Math.min(255, (px[i] - 128) * factor + 128));
-    px[i + 1] = Math.max(0, Math.min(255, (px[i + 1] - 128) * factor + 128));
-    px[i + 2] = Math.max(0, Math.min(255, (px[i + 2] - 128) * factor + 128));
-  }
-  ctx.putImageData(frame, 0, 0);
-}
 
 type Caps = MediaTrackCapabilities & {
   zoom?: { min?: number; max?: number };
@@ -58,17 +26,52 @@ function capsDe(track: MediaStreamTrack | undefined) {
 }
 
 export function limitarZoom(nivel: number) {
-  if (!Number.isFinite(nivel)) return ZOOM_MIN;
+  if (!Number.isFinite(nivel)) return ZOOM_BASE;
   return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(nivel * 10) / 10));
 }
 
-/** Recorte del visor. El zoom digital acerca el centro para códigos chicos. */
+export function zoomCercano(nivel: number) {
+  let mejor: number = ZOOM_PASOS[0];
+  let dist = Math.abs(nivel - mejor);
+  for (const paso of ZOOM_PASOS) {
+    const d = Math.abs(nivel - paso);
+    if (d < dist) {
+      mejor = paso;
+      dist = d;
+    }
+  }
+  return dist <= 0.12 ? mejor : limitarZoom(nivel);
+}
+
+function soportaNativo() {
+  return typeof window !== 'undefined' && 'BarcodeDetector' in window;
+}
+
+function detectorNativo(): Detector | null {
+  const Ctor = (
+    window as unknown as {
+      BarcodeDetector?: new (opts: { formats: string[] }) => Detector;
+    }
+  ).BarcodeDetector;
+  if (!Ctor) return null;
+  const listas = [[...FORMATOS], ['qr_code', 'ean_13', 'code_128'], ['qr_code']];
+  for (const formats of listas) {
+    try {
+      return new Ctor({ formats });
+    } catch {
+      /* este navegador no acepta algún formato */
+    }
+  }
+  return null;
+}
+
+/** Recorte central del visor. El zoom digital acerca el ROI. */
 function cuadro(video: HTMLVideoElement, acercar: number) {
   const vw = video.videoWidth;
   const vh = video.videoHeight;
   const z = Math.max(1, acercar);
-  const escala = Math.max(0.26, 0.72 / z);
-  const alto = Math.max(0.16, 0.46 / z);
+  const escala = Math.max(0.28, 0.74 / z);
+  const alto = Math.max(0.18, 0.5 / z);
   const cw = Math.max(1, Math.floor(vw * escala));
   const ch = Math.max(1, Math.floor(vh * alto));
   return { cw, ch, sx: Math.floor((vw - cw) / 2), sy: Math.floor((vh - ch) / 2) };
@@ -76,94 +79,159 @@ function cuadro(video: HTMLVideoElement, acercar: number) {
 
 let lienzo: HTMLCanvasElement | null = null;
 
-function pintar(video: HTMLVideoElement, acercar: number, reforzar = false) {
+function pintar(video: HTMLVideoElement, acercar: number) {
   if (!lienzo) lienzo = document.createElement('canvas');
   const canvas = lienzo;
-  const ctx = canvas.getContext('2d', { willReadFrequently: reforzar });
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx || video.readyState < 2 || video.videoWidth < 1) return null;
   const { cw, ch, sx, sy } = cuadro(video, acercar);
-  const dw = acercar >= 1.8 ? 880 : 720;
+  const dw = acercar >= 2 ? 720 : 560;
   const dh = Math.max(1, Math.round((dw * ch) / cw));
-  canvas.width = dw;
-  canvas.height = dh;
+  if (canvas.width !== dw) canvas.width = dw;
+  if (canvas.height !== dh) canvas.height = dh;
   ctx.drawImage(video, sx, sy, cw, ch, 0, 0, dw, dh);
-  if (reforzar) contraste(ctx, dw, dh);
   return canvas;
 }
 
-/** Recorta el centro del video: ahí está el visor, y el brillo de alrededor no estorba. */
-async function leerConZxing(
-  video: HTMLVideoElement,
-  onCodigo: (codigo: string) => void,
-  acercar: () => number
-): Promise<Controles> {
+function siguienteCuadro(video: HTMLVideoElement, seguir: () => void) {
+  const conFrame = video as HTMLVideoElement & {
+    requestVideoFrameCallback?: (cb: () => void) => number;
+  };
+  if (typeof conFrame.requestVideoFrameCallback === 'function') {
+    conFrame.requestVideoFrameCallback(() => seguir());
+    return;
+  }
+  window.requestAnimationFrame(() => seguir());
+}
+
+let worker: Worker | null = null;
+let workerSeq = 0;
+const workerPendiente = new Map<number, (texto: string) => void>();
+
+function obtenerWorker() {
+  if (typeof window === 'undefined' || typeof Worker === 'undefined') return null;
+  if (worker) return worker;
+  try {
+    worker = new Worker(new URL('./lector.worker.ts', import.meta.url));
+    worker.onmessage = (event: MessageEvent<{ id: number; text: string }>) => {
+      const resolver = workerPendiente.get(event.data.id);
+      workerPendiente.delete(event.data.id);
+      resolver?.(event.data.text || '');
+    };
+    worker.onerror = () => {
+      worker?.terminate();
+      worker = null;
+    };
+    return worker;
+  } catch {
+    worker = null;
+    return null;
+  }
+}
+
+async function leerConZxingCanvas(canvas: HTMLCanvasElement) {
   const { BrowserMultiFormatReader } = await import('@zxing/browser');
   const { DecodeHintType, BarcodeFormat } = await import('@zxing/library');
   const hints = new Map();
   hints.set(DecodeHintType.POSSIBLE_FORMATS, [
-    BarcodeFormat.EAN_13,
-    BarcodeFormat.EAN_8,
-    BarcodeFormat.UPC_A,
-    BarcodeFormat.UPC_E,
-    BarcodeFormat.CODE_128,
-    BarcodeFormat.CODE_39,
     BarcodeFormat.QR_CODE,
+    BarcodeFormat.EAN_13,
+    BarcodeFormat.CODE_128,
+    BarcodeFormat.UPC_A,
+    BarcodeFormat.EAN_8,
+    BarcodeFormat.UPC_E,
   ]);
   const reader = new BrowserMultiFormatReader(hints);
-  let vivo = true;
-  let cuadroN = 0;
-
-  const tick = () => {
-    if (!vivo) return;
-    cuadroN += 1;
-    const canvas = pintar(video, acercar(), cuadroN % 4 === 0);
-    if (canvas) {
-      try {
-        const value = reader.decodeFromCanvas(canvas).getText()?.trim();
-        if (value) onCodigo(value);
-      } catch {
-        /* el cuadro no trae un código */
-      }
-    }
-    if (vivo) window.requestAnimationFrame(tick);
-  };
-  tick();
-  return { stop: () => { vivo = false; } };
+  try {
+    return reader.decodeFromCanvas(canvas).getText()?.trim() || '';
+  } catch {
+    return '';
+  }
 }
 
-/** Lee el video en vivo. BarcodeDetector si el navegador lo trae; si no, ZXing sobre el visor. */
+function leerConWorker(canvas: HTMLCanvasElement) {
+  const activo = obtenerWorker();
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!activo || !ctx) return leerConZxingCanvas(canvas);
+  const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const id = ++workerSeq;
+  return new Promise<string>((resolve) => {
+    const timer = window.setTimeout(() => {
+      workerPendiente.delete(id);
+      resolve('');
+    }, 180);
+    workerPendiente.set(id, (texto) => {
+      window.clearTimeout(timer);
+      resolve(texto);
+    });
+    const copia = frame.data.slice();
+    activo.postMessage({ id, width: canvas.width, height: canvas.height, data: copia.buffer }, [copia.buffer]);
+  });
+}
+
+async function detectar(nativo: Detector | null, canvas: HTMLCanvasElement) {
+  if (nativo) {
+    try {
+      const codes = await nativo.detect(canvas);
+      return String(codes[0]?.rawValue || '').trim();
+    } catch {
+      return '';
+    }
+  }
+  return leerConWorker(canvas);
+}
+
+/** Lee el video en vivo. BarcodeDetector si existe; si no, ZXing en worker. */
 export async function leerVideo(
   video: HTMLVideoElement,
   onCodigo: (codigo: string) => void,
-  acercar: () => number = () => 1
+  acercar: () => number = () => 1,
+  opciones: { unaVez?: boolean } = {},
 ): Promise<Controles> {
   const nativo = soportaNativo() ? detectorNativo() : null;
-  if (nativo) {
-    let vivo = true;
-    let ocupado = false;
-    let cuadroN = 0;
-    const tick = async () => {
-      if (!vivo || ocupado) return;
-      ocupado = true;
-      cuadroN += 1;
-      try {
-        if (video.readyState >= 2) {
-          const fuente = pintar(video, acercar(), cuadroN % 5 === 0) || video;
-          const codes = await nativo.detect(fuente);
-          const value = String(codes[0]?.rawValue || '').trim();
-          if (value) onCodigo(value);
+  let vivo = true;
+  let ocupado = false;
+  let ultimoTiempo = -1;
+  let ultimoCodigo = '';
+  let ultimoMs = 0;
+
+  const tick = async () => {
+    if (!vivo || ocupado) return;
+    ocupado = true;
+    try {
+      if (video.readyState >= 2 && video.currentTime !== ultimoTiempo) {
+        ultimoTiempo = video.currentTime;
+        const canvas = pintar(video, acercar());
+        if (canvas) {
+          const value = await detectar(nativo, canvas);
+          if (value && vivo) {
+            const ahora = Date.now();
+            if (value !== ultimoCodigo || ahora - ultimoMs >= DEBOUNCE_MS) {
+              ultimoCodigo = value;
+              ultimoMs = ahora;
+              onCodigo(value);
+              if (opciones.unaVez) {
+                vivo = false;
+                return;
+              }
+            }
+          }
         }
-      } catch {
-        /* frame sin código */
-      } finally {
-        ocupado = false;
-        if (vivo) window.requestAnimationFrame(() => void tick());
       }
-    };
-    void tick();
-    return { stop: () => { vivo = false; } };
-  }
-  return leerConZxing(video, onCodigo, acercar);
+    } catch {
+      /* frame sin código */
+    } finally {
+      ocupado = false;
+      if (vivo) siguienteCuadro(video, () => void tick());
+    }
+  };
+
+  siguienteCuadro(video, () => void tick());
+  return {
+    stop: () => {
+      vivo = false;
+    },
+  };
 }
 
 export async function abrirCamaraTrasera() {
@@ -171,9 +239,9 @@ export async function abrirCamaraTrasera() {
     {
       video: {
         facingMode: { ideal: 'environment' },
-        width: { ideal: 1920 },
-        height: { ideal: 1080 },
-        frameRate: { ideal: 30 },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+        frameRate: { ideal: 30, max: 30 },
       },
       audio: false,
     },
@@ -182,16 +250,19 @@ export async function abrirCamaraTrasera() {
         facingMode: { ideal: 'environment' },
         width: { ideal: 1280 },
         height: { ideal: 720 },
-        frameRate: { ideal: 30 },
       },
       audio: false,
     },
     { video: { facingMode: { ideal: 'environment' } }, audio: false },
+    { video: true, audio: false },
   ];
   let ultimo: unknown;
   for (const opts of intentos) {
     try {
-      return await navigator.mediaDevices.getUserMedia(opts);
+      const stream = await navigator.mediaDevices.getUserMedia(opts);
+      const pista = stream.getVideoTracks()[0];
+      await enfocarContinuo(pista);
+      return stream;
     } catch (e) {
       ultimo = e;
     }
@@ -218,15 +289,10 @@ export async function enfocarContinuo(track: MediaStreamTrack | undefined) {
   const foco = Array.isArray(caps?.focusMode) && caps.focusMode.includes('continuous');
   const exposicion = Array.isArray(caps?.exposureMode) && caps.exposureMode.includes('continuous');
   const balance = Array.isArray(caps?.whiteBalanceMode) && caps.whiteBalanceMode.includes('continuous');
-  const comp = caps?.exposureCompensation;
-  const brillo = comp && typeof comp === 'object' ? Math.max(Number(comp.min ?? 0), Math.min(Number(comp.max ?? 0), -0.4)) : null;
   const avanzado: MediaTrackConstraintSet = {};
   if (foco) (avanzado as { focusMode?: string }).focusMode = 'continuous';
   if (exposicion) (avanzado as { exposureMode?: string }).exposureMode = 'continuous';
   if (balance) (avanzado as { whiteBalanceMode?: string }).whiteBalanceMode = 'continuous';
-  if (brillo != null && Number.isFinite(brillo)) {
-    (avanzado as { exposureCompensation?: number }).exposureCompensation = brillo;
-  }
   try {
     await track.applyConstraints({
       advanced: [{ ...avanzado, pointsOfInterest: [{ x: 0.5, y: 0.5 }] } as MediaTrackConstraintSet],
@@ -254,29 +320,34 @@ export async function enfocarEn(track: MediaStreamTrack | undefined, x: number, 
   await enfocarContinuo(track);
 }
 
-export function zoomHardwareDisponible(track: MediaStreamTrack | undefined) {
+export function rangoZoom(track: MediaStreamTrack | undefined) {
   const rango = capsDe(track)?.zoom;
-  if (!rango || typeof rango !== 'object') return false;
+  if (!rango || typeof rango !== 'object') return null;
   const min = Number(rango.min ?? 1);
   const max = Number(rango.max ?? min);
-  return max > min + 0.05;
+  if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min + 0.05) return null;
+  return { min, max };
 }
 
-/** El zoom usa el lente si el teléfono lo ofrece. Si no, el visor recorta el centro. */
+export function zoomHardwareDisponible(track: MediaStreamTrack | undefined) {
+  return Boolean(rangoZoom(track));
+}
+
+export function factorZoomCss(nivel: number, hw: boolean, hwMax = ZOOM_MAX) {
+  if (!hw) return Math.max(1, nivel);
+  if (nivel > hwMax) return nivel / hwMax;
+  return 1;
+}
+
+/** Zoom real del lente. Si el navegador no lo expone, el visor recorta y escala. */
 export async function aplicarZoom(track: MediaStreamTrack | undefined, nivel: number) {
   if (!track) return false;
-  const rango = capsDe(track)?.zoom;
-  if (!rango || typeof rango !== 'object') return false;
-  const min = Number(rango.min ?? 1);
-  const max = Number(rango.max ?? min);
-  if (max <= min + 0.05) return false;
+  const rango = rangoZoom(track);
+  if (!rango) return false;
   const z = limitarZoom(nivel);
-  const tope = Math.min(max, Math.max(min, min * ZOOM_MAX));
-  const t = (z - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN);
-  const objetivo = min + t * (tope - min);
+  const objetivo = Math.min(rango.max, Math.max(rango.min, z < rango.min ? rango.min : z));
   try {
     await track.applyConstraints({ advanced: [{ zoom: objetivo } as MediaTrackConstraintSet] });
-    await enfocarContinuo(track);
     return true;
   } catch {
     return false;

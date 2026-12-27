@@ -8,11 +8,13 @@ import {
   aplicarZoom,
   enfocarContinuo,
   enfocarEn,
+  factorZoomCss,
   leerVideo,
   limitarZoom,
   linterna,
   puedeLinterna,
-  ZOOM_MIN,
+  rangoZoom,
+  ZOOM_BASE,
 } from '@/lib/inventario/lector';
 
 export function EscanerCodigo({
@@ -26,16 +28,19 @@ export function EscanerCodigo({
   const streamRef = useRef<MediaStream | null>(null);
   const listoRef = useRef(false);
   const onCodigoRef = useRef(onCodigo);
-  const zoomRef = useRef(ZOOM_MIN);
+  const zoomRef = useRef(ZOOM_BASE);
   const zoomHwRef = useRef(false);
+  const zoomMaxHwRef = useRef(ZOOM_BASE);
+  const pararRef = useRef<{ stop: () => void } | null>(null);
   const hojaRef = useRef<HTMLElement>(null);
   const pellizcoRef = useRef<{ dist: number; zoom: number } | null>(null);
   const [camara, setCamara] = useState<'pidiendo' | 'live' | 'denegada'>('pidiendo');
   const [manual, setManual] = useState('');
-  const [zoom, setZoom] = useState(ZOOM_MIN);
-  const [zoomHw, setZoomHw] = useState(false);
+  const [zoom, setZoom] = useState(ZOOM_BASE);
+  const [zoomCss, setZoomCss] = useState(1);
   const [torchOk, setTorchOk] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
+  const [leido, setLeido] = useState(false);
   const [hojaAlto, setHojaAlto] = useState(180);
   const [foco, setFoco] = useState<{ x: number; y: number } | null>(null);
   onCodigoRef.current = onCodigo;
@@ -61,22 +66,28 @@ export function EscanerCodigo({
           const pista = stream.getVideoTracks()[0];
           setTorchOk(puedeLinterna(pista));
           void enfocarContinuo(pista);
+          const rango = rangoZoom(pista);
+          if (rango) zoomMaxHwRef.current = rango.max;
           void aplicarZoom(pista, zoomRef.current).then((hw) => {
             if (cancelado) return;
             zoomHwRef.current = hw;
-            setZoomHw(hw);
+            setZoomCss(factorZoomCss(zoomRef.current, hw, zoomMaxHwRef.current));
           });
           parar = await leerVideo(
             video,
             (codigo) => {
               if (listoRef.current) return;
               listoRef.current = true;
+              pararRef.current?.stop();
+              setLeido(true);
               prepararFeedback();
               triggerFeedback('scan_success');
               onCodigoRef.current(codigo);
             },
-            () => (zoomHwRef.current ? 1 : zoomRef.current)
+            () => (zoomHwRef.current ? Math.max(1, zoomRef.current / Math.max(1, zoomMaxHwRef.current)) : Math.max(1, zoomRef.current)),
+            { unaVez: true },
           );
+          pararRef.current = parar;
         } else if (!cancelado) {
           setCamara('live');
         }
@@ -99,7 +110,7 @@ export function EscanerCodigo({
     const id = window.setTimeout(() => {
       void aplicarZoom(pista, zoom).then((hw) => {
         zoomHwRef.current = hw;
-        setZoomHw(hw);
+        setZoomCss(factorZoomCss(zoom, hw, zoomMaxHwRef.current));
       });
     }, 30);
     return () => window.clearTimeout(id);
@@ -151,7 +162,7 @@ export function EscanerCodigo({
         <video
           ref={videoRef}
           className="absolute inset-0 h-full w-full object-cover"
-          style={!zoomHw && zoom > 1 ? { transform: `scale(${zoom})` } : undefined}
+          style={zoomCss > 1 ? { transform: `scale(${zoomCss})`, transformOrigin: 'center center' } : undefined}
           muted
           playsInline
         />
@@ -191,23 +202,23 @@ export function EscanerCodigo({
       </header>
 
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center" style={{ paddingBottom: hojaAlto + 132 }}>
-        <div className="relative h-[34vh] w-[76vw] max-w-[380px] rounded-[28px] border border-white/15">
-          <span className="absolute -left-px -top-px h-9 w-9 rounded-tl-[28px] border-l-[3px] border-t-[3px] border-white" />
-          <span className="absolute -right-px -top-px h-9 w-9 rounded-tr-[28px] border-r-[3px] border-t-[3px] border-white" />
-          <span className="absolute -bottom-px -left-px h-9 w-9 rounded-bl-[28px] border-b-[3px] border-l-[3px] border-white" />
-          <span className="absolute -bottom-px -right-px h-9 w-9 rounded-br-[28px] border-b-[3px] border-r-[3px] border-white" />
+        <div className={`relative h-[34vh] w-[76vw] max-w-[380px] rounded-[28px] border transition-colors duration-150 ${leido ? 'border-emerald-300/90' : 'border-white/15'}`}>
+          <span className={`absolute -left-px -top-px h-9 w-9 rounded-tl-[28px] border-l-[3px] border-t-[3px] ${leido ? 'border-emerald-300' : 'border-white'}`} />
+          <span className={`absolute -right-px -top-px h-9 w-9 rounded-tr-[28px] border-r-[3px] border-t-[3px] ${leido ? 'border-emerald-300' : 'border-white'}`} />
+          <span className={`absolute -bottom-px -left-px h-9 w-9 rounded-bl-[28px] border-b-[3px] border-l-[3px] ${leido ? 'border-emerald-300' : 'border-white'}`} />
+          <span className={`absolute -bottom-px -right-px h-9 w-9 rounded-br-[28px] border-b-[3px] border-r-[3px] ${leido ? 'border-emerald-300' : 'border-white'}`} />
           <span
-            className="absolute left-5 right-5 h-[2px] rounded-full bg-white shadow-[0_0_16px_rgba(255,255,255,0.85)]"
-            style={{ animation: 'escaner-linea 1.45s ease-in-out infinite' }}
+            className={`absolute left-5 right-5 h-[2px] rounded-full ${leido ? 'bg-emerald-300 shadow-[0_0_18px_rgba(110,231,183,0.95)]' : 'bg-white shadow-[0_0_16px_rgba(255,255,255,0.85)]'}`}
+            style={{ animation: leido ? undefined : 'escaner-linea 1.45s ease-in-out infinite' }}
           />
         </div>
       </div>
 
       <div
-        className="pointer-events-none absolute inset-x-0 z-20 flex items-center justify-center gap-7 px-6"
+        className="pointer-events-none absolute inset-x-0 z-20 flex items-end justify-center px-4"
         style={{ bottom: hojaAlto + 10 }}
       >
-        <div className="pointer-events-auto">
+        <div className="pointer-events-auto absolute left-4">
           <BotonLinterna
             activa={torchOn}
             disponible={torchOk}
@@ -219,7 +230,6 @@ export function EscanerCodigo({
         <div className="pointer-events-auto">
           <RuedaZoom valor={zoom} onChange={fijarZoom} />
         </div>
-        <span className="h-[72px] w-[72px]" aria-hidden />
       </div>
 
       <section ref={hojaRef} className="absolute inset-x-0 bottom-0 rounded-t-[28px] border-t border-white/10 bg-[#0B0B0B]/92 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl">
@@ -237,6 +247,7 @@ export function EscanerCodigo({
             e.preventDefault();
             const codigo = manual.trim();
             if (!codigo) return;
+            setLeido(true);
             prepararFeedback();
             triggerFeedback('scan_success');
             onCodigo(codigo);

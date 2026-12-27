@@ -138,6 +138,34 @@ export function vibrarToque() {
   hapticoIOS();
 }
 
+/** Marca del dial de zoom: vibración en Android; en iPhone, tick de audio muy suave. */
+export function tickZoom() {
+  if (typeof window === 'undefined') return;
+  if (typeof navigator.vibrate === 'function') {
+    navigator.vibrate(8);
+    return;
+  }
+  hapticoIOS();
+  if (!sonidoActivo()) return;
+  try {
+    const ac = audio();
+    const t = ac.currentTime;
+    const osc = ac.createOscillator();
+    const ganancia = ac.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1860, t);
+    ganancia.gain.setValueAtTime(0.0001, t);
+    ganancia.gain.exponentialRampToValueAtTime(0.035, t + 0.004);
+    ganancia.gain.exponentialRampToValueAtTime(0.0001, t + 0.028);
+    osc.connect(ganancia);
+    ganancia.connect(ac.destination);
+    osc.start(t);
+    osc.stop(t + 0.04);
+  } catch {
+    /* Safari puede bloquear el audio hasta el primer toque */
+  }
+}
+
 /** Clic audible y vibración: cambio de ubicación y cada toque de ingreso. */
 export function feedbackToque() {
   if (typeof window === 'undefined') return;
