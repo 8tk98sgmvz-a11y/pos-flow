@@ -100,7 +100,13 @@ function comoLectura(parse: FastFinanceParse, previa: LecturaVoz): LecturaVoz {
   };
 }
 
-export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (valores: InitialValuesMovimiento) => void }) {
+export function SiriVoiceOrb({
+  onHandoff,
+  cabecera = false,
+}: {
+  onHandoff?: (valores: InitialValuesMovimiento) => void;
+  cabecera?: boolean;
+}) {
   const router = useRouter();
   const [fase, setFase] = useState<Fase>('idle');
   const [parcial, setParcial] = useState('');
@@ -805,6 +811,43 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (valores: InitialValue
   );
   const montosChip = parse?.candidatosMonto.length ? parse.candidatosMonto : MONTOS_RAPIDOS;
 
+  const empezarVoz = () => {
+    prepararFeedback();
+    sonarChime();
+    cancelarHabla();
+    void empezar();
+  };
+
+  if (cabecera && !activo) {
+    return (
+      <>
+        <button
+          type="button"
+          aria-label="Registrar movimiento con voz"
+          onPointerDown={empezarVoz}
+          className="glass-button flex h-10 w-10 items-center justify-center p-0 text-[#1A1A1A]"
+        >
+          <RobotIcon className="h-5 w-5" />
+        </button>
+        {toast ? (
+          <div className="siri-toast pointer-events-auto fixed left-1/2 z-50 flex w-[min(92vw,380px)] -translate-x-1/2 items-center justify-between gap-3 px-4 py-3">
+            <p className="min-w-0 truncate text-[13px] text-white">{toast.texto}</p>
+            <button
+              type="button"
+              onPointerDown={() => {
+                cancelarHabla();
+                void deshacer();
+              }}
+              className="shrink-0 text-[13px] font-semibold text-white"
+            >
+              Deshacer ({restante}s)
+            </button>
+          </div>
+        ) : null}
+      </>
+    );
+  }
+
   return (
     <>
       <div className="siri-orb-dock pointer-events-none fixed inset-x-0 z-40 flex justify-center px-3">
@@ -813,12 +856,7 @@ export function SiriVoiceOrb({ onHandoff }: { onHandoff?: (valores: InitialValue
             <button
               type="button"
               aria-label="Registrar movimiento con voz"
-              onPointerDown={() => {
-                prepararFeedback();
-                sonarChime();
-                cancelarHabla();
-                void empezar();
-              }}
+              onPointerDown={empezarVoz}
               className="siri-orb-reposo"
             >
               <RobotIcon className="h-5 w-5" />

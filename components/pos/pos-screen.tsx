@@ -17,6 +17,7 @@ import { PosShell } from '@/components/pos/pos-shell';
 import { PosWorkspace } from '@/components/pos/pos-workspace';
 import { ClaveSupervisor } from '@/components/supervisor/clave-supervisor';
 import { Button } from '@/components/ui';
+import { prepararFeedback } from '@/lib/feedback';
 import { usePos } from '@/lib/pos/use-pos';
 import { leerClaveSupervisor, supervisorActiva } from '@/lib/supervisor';
 
@@ -100,7 +101,14 @@ export function PosScreen() {
       toast={pos.toast}
       action={
         <div className="flex items-center gap-2">
-          <Button variant="secondary" className="h-9 shrink-0 whitespace-nowrap px-3 text-xs" onClick={() => setEscaner(true)}>
+          <Button
+            variant="secondary"
+            className="h-9 shrink-0 whitespace-nowrap px-3 text-xs"
+            onClick={() => {
+              prepararFeedback();
+              setEscaner(true);
+            }}
+          >
             Escanear
           </Button>
           <Button
@@ -215,13 +223,18 @@ export function PosScreen() {
           costo={pos.costo}
           stock={pos.stock}
           sku={pos.sku}
+          barcode={pos.barcode}
           onNombre={pos.setNombre}
           onPrecio={pos.setPrecio}
           onCosto={pos.setCosto}
           onStock={pos.setStock}
           onSku={pos.setSku}
+          onCodigo={pos.aplicarCodigoProducto}
           onImageChange={pos.handleImageChange}
-          onCancel={() => pos.setIsModalOpen(false)}
+          onCancel={() => {
+            pos.setIsModalOpen(false);
+            pos.setBarcode('');
+          }}
           onSave={() => void conClave(() => void pos.handleGuardarProducto())}
         />
       )}

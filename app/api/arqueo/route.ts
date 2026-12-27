@@ -3,7 +3,7 @@ import { mensajeErrorApi } from '@/lib/db';
 import { cuentaActual, exigirCuentaId } from '@/lib/cuenta';
 import { all, transaction } from '@/lib/db';
 import { money } from '@/lib/money';
-import { asentarArqueo, efectivoDelDiaLedger } from '@/lib/services/server/ledger';
+import { asentarArqueo, efectivoCajaLedger } from '@/lib/services/server/ledger';
 import { exigirSupervisor } from '@/lib/services/server/supervisor';
 
 export const dynamic = 'force-dynamic';
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     const usuario = String(sesion?.correo || sesion?.nombre || 'tienda');
     const body = await request.json();
     const declarado = money(Number(body.declarado || 0));
-    const sistema = await efectivoDelDiaLedger(cuentaId);
+    const sistema = await efectivoCajaLedger(cuentaId);
     const diferencia = money(declarado - sistema);
     const resultado = diferencia === 0 ? 'exacto' : diferencia > 0 ? 'sobrante' : 'faltante';
     const motivo = String(body.motivo || '').trim();

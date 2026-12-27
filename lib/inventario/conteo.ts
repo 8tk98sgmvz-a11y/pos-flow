@@ -117,14 +117,15 @@ export async function crearConCodigo(
   nombre: string,
   precio: number,
   ubicacion: UbicacionActiva,
-  stockInicial = 1
+  stockInicial = 1,
+  costo = 0
 ): Promise<ProductoConteo> {
   const qty = Math.max(0, Number(stockInicial) || 0);
   const producto: ProductoConteo = {
     id: `p-${Date.now()}`,
     nombre: nombre.trim(),
     precio,
-    costo: 0,
+    costo: Math.max(0, Number(costo) || 0),
     stock: ubicacion === 'Tienda' ? qty : 0,
     stockAlmacen: ubicacion === 'Almacén' ? qty : 0,
     sku: codigo.trim(),

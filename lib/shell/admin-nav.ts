@@ -82,6 +82,9 @@ export const ADMIN_PRODUCTOS_LINKS = [
 ] as const;
 
 export const ADMIN_FINANZAS_LINKS = [
+  { id: 'flujo', label: 'Flujo de Caja', href: '/flujo-de-caja' },
+  { id: 'movimientos', label: 'Movimientos', href: '/flujo-de-caja/movimientos' },
+  { id: 'arqueo', label: 'Arqueo', href: '/arqueo' },
   { id: 'resultados', label: 'Resultados', href: '/flujo-de-caja/finanzas/resultados' },
   { id: 'margen', label: 'Margen de Contribución', href: '/flujo-de-caja/finanzas/margen' },
   { id: 'equilibrio', label: 'Punto de Equilibrio', href: '/flujo-de-caja/finanzas/equilibrio' },

@@ -85,7 +85,7 @@ export function InicioDia({
         <Kpi label="Efectivo en caja">
           <Money value={saldo} size="md" />
         </Kpi>
-        <Kpi label="Billeteras liquidadas">
+        <Kpi label="Bancos">
           <Money value={billeteras} size="md" />
         </Kpi>
         <Kpi label="Por liquidar · pasarela">

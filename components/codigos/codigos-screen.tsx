@@ -1,6 +1,16 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  copiasValidas,
+  descargarArchivo,
+  enlaceWhatsApp,
+  pdfEtiquetas,
+  pngEtiquetas,
+  puedeCompartirArchivo,
+  textoWhatsApp,
+  type DatosEtiqueta,
+} from '@/lib/codigos/archivo-etiqueta';
 import { svgCode128 } from '@/lib/codigos/code128';
 import { codigoUnico } from '@/lib/codigos/unico';
 import { cargarProductos, guardarProducto } from '@/lib/pos/productos';
@@ -22,6 +32,9 @@ export function CodigosScreen() {
   const [copias, setCopias] = useState(1);
   const [aviso, setAviso] = useState('');
   const [qr, setQr] = useState('');
+  const [listo, setListo] = useState(false);
+  const pdfRef = useRef<File | null>(null);
+  const pngRef = useRef<File | null>(null);
 
   useEffect(() => {
     void cargarProductos().then(setProductos);
@@ -52,6 +65,39 @@ export function CodigosScreen() {
       vivo = false;
     };
   }, [tipo, codigo]);
+
+  const datos: DatosEtiqueta = {
+    nombre,
+    precio,
+    codigo,
+    tipo,
+    formato,
+    copias: copiasValidas(copias),
+    qr,
+  };
+
+  useEffect(() => {
+    pdfRef.current = null;
+    pngRef.current = null;
+    setListo(false);
+    if (!codigo || (tipo === 'qr' && !qr)) return;
+    let vivo = true;
+    void Promise.all([pdfEtiquetas(datos), pngEtiquetas(datos)])
+      .then(([pdf, png]) => {
+        if (!vivo) return;
+        pdfRef.current = pdf;
+        pngRef.current = png;
+        setListo(true);
+      })
+      .catch(() => {
+        if (vivo) setAviso('No se pudo preparar el archivo');
+      });
+    return () => {
+      vivo = false;
+    };
+    // datos cambia con estos campos; se rearma el PDF al vuelo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [codigo, nombre, precio, tipo, formato, copias, qr]);
 
   function generar() {
     if (!producto) {
@@ -88,6 +134,42 @@ export function CodigosScreen() {
     w.document.close();
     w.focus();
     w.print();
+  }
+
+  function descargarPdf() {
+    const file = pdfRef.current;
+    if (!file) {
+      setAviso('Preparando el PDF…');
+      return;
+    }
+    descargarArchivo(file);
+    setAviso('PDF descargado');
+  }
+
+  function enviarWhatsApp() {
+    const pdf = pdfRef.current;
+    const png = pngRef.current;
+    if (!pdf) {
+      setAviso('Preparando el PDF…');
+      return;
+    }
+    const texto = textoWhatsApp(datos);
+    const archivo = puedeCompartirArchivo(pdf) ? pdf : png && puedeCompartirArchivo(png) ? png : null;
+    if (archivo && typeof navigator.share === 'function') {
+      void navigator
+        .share({ files: [archivo], title: `Etiquetas ${nombre}`, text: texto })
+        .then(() => setAviso('Etiqueta lista para enviar'))
+        .catch((error: unknown) => {
+          if (error instanceof DOMException && error.name === 'AbortError') return;
+          descargarArchivo(pdf);
+          window.open(enlaceWhatsApp(texto), '_blank', 'noopener,noreferrer');
+          setAviso('PDF descargado. Adjúntalo en WhatsApp.');
+        });
+      return;
+    }
+    descargarArchivo(pdf);
+    window.open(enlaceWhatsApp(texto), '_blank', 'noopener,noreferrer');
+    setAviso('PDF descargado. Adjúntalo en WhatsApp.');
   }
 
   return (
@@ -170,11 +252,29 @@ export function CodigosScreen() {
           )}
         </div>
         {aviso ? <p className="mt-2 text-[12px] text-[#616161]">{aviso}</p> : null}
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            disabled={!codigo || !listo}
+            onClick={descargarPdf}
+            className="h-11 rounded-xl bg-[#F1F2F4] px-2 text-[12px] font-semibold text-[#1A1A1A] disabled:opacity-40"
+          >
+            Descargar PDF
+          </button>
+          <button
+            type="button"
+            disabled={!codigo || !listo}
+            onClick={enviarWhatsApp}
+            className="h-11 rounded-xl bg-[#1A1A1A] px-2 text-[12px] font-semibold text-white disabled:opacity-40"
+          >
+            Enviar por WhatsApp
+          </button>
+        </div>
         <button
           type="button"
           disabled={!codigo}
           onClick={imprimir}
-          className="mt-3 h-12 w-full rounded-xl bg-[#1A1A1A] text-[15px] font-semibold text-white disabled:opacity-40"
+          className="mt-2 h-12 w-full rounded-xl bg-[#1A1A1A] text-[15px] font-semibold text-white disabled:opacity-40"
         >
           Imprimir etiquetas
         </button>

@@ -1,6 +1,8 @@
+import Link from 'next/link';
 import { Card, Text } from '@/components/ui';
 import { CUENTAS_BANCO, type SaldosCuentas } from '@/lib/cuentas-banco';
 import type { CuadreCuenta, CuadreCuentas } from '@/lib/flujo/cuadre';
+import { FLUJO_RUTAS, rutaCuentaFlujo } from '@/lib/flujo/rutas';
 
 function soles(n: number) {
   return `S/ ${Number(n || 0).toFixed(2)}`;
@@ -60,9 +62,9 @@ export function FlujoTotales({
             const saldo = Number(cuentas[cuenta.id] || 0);
             const negativo = saldo < 0;
             return (
+              <Link key={cuenta.id} href={rutaCuentaFlujo(cuenta.id)} prefetch className="block">
               <Card
-                key={cuenta.id}
-                className="border-l-4 p-4"
+                className="border-l-4 p-4 hover:bg-[#F7F8FA]"
                 style={{ borderLeftColor: negativo ? '#d92d20' : cuenta.color }}
               >
                 <div className="flex items-center gap-2">
@@ -95,11 +97,13 @@ export function FlujoTotales({
                 </Text>
                 <BadgesCuadre cuadre={cuadreCuentas?.[cuenta.id]} />
               </Card>
+              </Link>
             );
           })
         : (
           <>
-            <Card className="border-l-4 border-l-[#008060] p-4">
+            <Link href={rutaCuentaFlujo('EFECTIVO')} prefetch className="block">
+            <Card className="border-l-4 border-l-[#008060] p-4 hover:bg-[#F7F8FA]">
               <Text variant="caption">Efectivo en caja</Text>
               <Text as="p" variant="title" className="mt-1 text-[28px] font-semibold tabular-nums tracking-[-0.03em] text-[#008060]">
                 S/ {enCaja.toFixed(2)}
@@ -108,18 +112,22 @@ export function FlujoTotales({
                 {cobradas} cobros · solo efectivo del cajón
               </Text>
             </Card>
-            <Card className="border-l-4 border-l-[#008060] p-4">
-              <Text variant="caption">Billeteras liquidadas</Text>
+            </Link>
+            <Link href={FLUJO_RUTAS.hub} prefetch className="block">
+            <Card className="border-l-4 border-l-[#008060] p-4 hover:bg-[#F7F8FA]">
+              <Text variant="caption">Bancos</Text>
               <Text as="p" variant="title" className="mt-1 text-[28px] font-semibold tabular-nums tracking-[-0.03em] text-[#008060]">
                 S/ {billeteras.toFixed(2)}
               </Text>
               <Text variant="caption" className="mt-2">
-                Yape, Plin y transferencias confirmadas. El fiado no entra aquí.
+                BCP, BBVA e Interbank. Yape entra a BCP y Plin a BBVA.
               </Text>
             </Card>
+            </Link>
           </>
         )}
-      <Card className="border-l-4 border-l-[#2C6ECB] p-4">
+      <Link href={FLUJO_RUTAS.porLiquidar} prefetch className="block">
+      <Card className="border-l-4 border-l-[#2C6ECB] p-4 hover:bg-[#F7F8FA]">
         <Text variant="caption">Por liquidar · pasarela</Text>
         <Text as="p" variant="title" className="mt-1 text-[28px] font-semibold tabular-nums tracking-[-0.03em] text-[#1F4E9A]">
           S/ {(cuadreCuentas?.POR_LIQUIDAR?.ledger ?? porLiquidarNeto).toFixed(2)}
@@ -132,7 +140,9 @@ export function FlujoTotales({
         </Text>
         <BadgesCuadre cuadre={cuadreCuentas?.POR_LIQUIDAR} />
       </Card>
-      <Card className="border-l-4 border-l-[#8A6A00] p-4">
+      </Link>
+      <Link href={FLUJO_RUTAS.comisiones} prefetch className="block">
+      <Card className="border-l-4 border-l-[#8A6A00] p-4 hover:bg-[#F7F8FA]">
         <Text variant="caption">Comisiones</Text>
         <Text as="p" variant="title" className="mt-1 text-[28px] font-semibold tabular-nums tracking-[-0.03em] text-[#8A6A00]">
           S/ {comisiones.toFixed(2)}
@@ -141,7 +151,9 @@ export function FlujoTotales({
           Retenido por la pasarela sobre el bruto
         </Text>
       </Card>
-      <Card className="border-l-4 border-l-[#B98900] p-4">
+      </Link>
+      <Link href={FLUJO_RUTAS.fiados} prefetch className="block">
+      <Card className="border-l-4 border-l-[#B98900] p-4 hover:bg-[#F7F8FA]">
         <Text variant="caption">Por cobrar · no entra a caja</Text>
         <Text as="p" variant="title" className="mt-1 text-[28px] font-semibold tabular-nums tracking-[-0.03em] text-[#8A6A00]">
           S/ {fiadosMonto.toFixed(2)}
@@ -150,6 +162,7 @@ export function FlujoTotales({
           {fiadosN} fiados del período
         </Text>
       </Card>
+      </Link>
     </div>
   );
 }

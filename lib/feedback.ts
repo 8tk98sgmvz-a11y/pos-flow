@@ -93,8 +93,74 @@ function golpe(
   osc.stop(cuando + duracion + 0.01);
 }
 
+function salidaFuerte(ac: AudioContext) {
+  const comp = ac.createDynamicsCompressor();
+  comp.threshold.setValueAtTime(-10, ac.currentTime);
+  comp.knee.setValueAtTime(4, ac.currentTime);
+  comp.ratio.setValueAtTime(16, ac.currentTime);
+  comp.attack.setValueAtTime(0.001, ac.currentTime);
+  comp.release.setValueAtTime(0.08, ac.currentTime);
+  const makeup = ac.createGain();
+  makeup.gain.setValueAtTime(2.4, ac.currentTime);
+  comp.connect(makeup);
+  makeup.connect(ac.destination);
+  return comp;
+}
+
+function beepFuerte(ac: AudioContext, cuando: number, freq: number, duracion: number, volumen: number) {
+  const salida = salidaFuerte(ac);
+  const ganancia = ac.createGain();
+  ganancia.gain.setValueAtTime(0.0001, cuando);
+  ganancia.gain.exponentialRampToValueAtTime(Math.min(1, volumen), cuando + 0.003);
+  ganancia.gain.setValueAtTime(Math.min(1, volumen), cuando + duracion * 0.78);
+  ganancia.gain.exponentialRampToValueAtTime(0.0001, cuando + duracion);
+  ganancia.connect(salida);
+  for (const desfase of [0, 7]) {
+    const osc = ac.createOscillator();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(freq + desfase, cuando);
+    osc.connect(ganancia);
+    osc.start(cuando);
+    osc.stop(cuando + duracion + 0.02);
+  }
+}
+
+let haptico: HTMLLabelElement | null = null;
+
 function vibrar(patron: number | number[]) {
   if (typeof navigator.vibrate === 'function') navigator.vibrate(patron);
+}
+
+/** iPhone no expone navigator.vibrate. El interruptor nativo de iOS 17.4+ dispara el Taptic. */
+function hapticoIOS() {
+  if (typeof document === 'undefined') return;
+  try {
+    if (!haptico) {
+      const label = document.createElement('label');
+      label.setAttribute('aria-hidden', 'true');
+      label.setAttribute('inert', '');
+      label.style.cssText =
+        'position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0.01;pointer-events:none;z-index:-1';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.setAttribute('switch', '');
+      input.setAttribute('aria-hidden', 'true');
+      input.tabIndex = -1;
+      label.appendChild(input);
+      document.body.appendChild(label);
+      haptico = label;
+    }
+    haptico.click();
+  } catch {
+    /* el teléfono no entrega háptica web */
+  }
+}
+
+function vibrarEscaneo() {
+  vibrar([220, 50, 280, 40, 360]);
+  hapticoIOS();
+  window.setTimeout(hapticoIOS, 70);
+  window.setTimeout(hapticoIOS, 150);
 }
 
 function flash(evento: FeedbackEvent) {
@@ -110,12 +176,17 @@ export function triggerFeedback(evento: FeedbackEvent) {
   if (typeof window === 'undefined') return;
   flash(evento);
   const alerta = evento === 'scan_warning' || evento === 'sale_credit' || evento === 'close_mismatch';
-  vibrar(alerta ? [18, 40, 18] : evento === 'stock_commit' ? [28] : [12]);
+  if (evento === 'scan_success') vibrarEscaneo();
+  else vibrar(alerta ? [28, 40, 28] : evento === 'stock_commit' ? [28] : [12]);
   if (!sonidoActivo()) return;
   try {
     const ac = audio();
     const t = ac.currentTime;
-    if (evento === 'scan_success') golpe(ac, t, 2100, 0.018, 0.09, 'square');
+    if (evento === 'scan_success') {
+      beepFuerte(ac, t, 1760, 0.12, 1);
+      beepFuerte(ac, t + 0.13, 2340, 0.16, 1);
+      beepFuerte(ac, t + 0.3, 2790, 0.18, 1);
+    }
     else if (evento === 'scan_warning') {
       golpe(ac, t, 420, 0.04, 0.08, 'square');
       golpe(ac, t + 0.07, 420, 0.04, 0.08, 'square');

@@ -3,7 +3,9 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { FlujoShell } from '@/components/dashboard/flujo-shell';
+import { FastBackLink } from '@/components/shell/FastBackLink';
 import { Button, Text } from '@/components/ui';
+import { FLUJO_RUTAS } from '@/lib/flujo/rutas';
 import { leerPreferencias } from '@/lib/ajustes/preferencias';
 import { diaNegocio } from '@/lib/money';
 import {
@@ -351,13 +353,14 @@ function FiltrarMovimientos() {
   };
 
   return (
-    <FlujoShell>
+    <FlujoShell title="Filtrar">
+      <FastBackLink href={FLUJO_RUTAS.movimientos}>← Movimientos</FastBackLink>
       <form
         onSubmit={(e) => {
           e.preventDefault();
           aplicar();
         }}
-        className="mx-auto flex w-full max-w-lg min-h-[calc(100dvh-10rem)] flex-col md:min-h-[calc(100dvh-6.5rem)]"
+        className="mx-auto mt-4 flex w-full max-w-lg min-h-[calc(100dvh-10rem)] flex-col md:min-h-[calc(100dvh-6.5rem)]"
       >
         <div className="flex flex-1 flex-col">
           <div className="mb-ds-2 flex justify-end">

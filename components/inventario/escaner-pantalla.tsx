@@ -32,7 +32,7 @@ import { prepararFeedback, triggerFeedback } from '@/lib/feedback';
 import { prepararSonido } from '@/lib/sonido';
 import { guardarUbicacion, useUbicacion } from '@/lib/shell/ubicacion';
 
-const COOLDOWN_MS = 1200;
+const COOLDOWN_MS = 450;
 
 const MODOS: { id: ModoEscaner; label: string }[] = [
   { id: 'venta', label: 'Venta' },
@@ -84,6 +84,7 @@ export function EscanerPantalla({
   const [formulario, setFormulario] = useState<'crear' | 'asociar' | null>(null);
   const [nombre, setNombre] = useState('');
   const [precio, setPrecio] = useState('');
+  const [costo, setCosto] = useState('');
   const [stockInicial, setStockInicial] = useState('1');
   const [zoom, setZoom] = useState<1 | 2>(1);
   const [zoomHw, setZoomHw] = useState(false);
@@ -120,8 +121,9 @@ export function EscanerPantalla({
         const stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: 'environment' },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            frameRate: { ideal: 30 },
           },
           audio: false,
         });
@@ -137,10 +139,6 @@ export function EscanerPantalla({
           await video.play();
         }
         const pista = stream.getVideoTracks()[0];
-        await enfocarContinuo(pista);
-        const hw = await aplicarZoom(pista, zoomRef.current);
-        zoomHwRef.current = hw;
-        setZoomHw(hw);
         setTorchOk(puedeLinterna(pista));
         setCamara('live');
         if (video) {
@@ -148,6 +146,12 @@ export function EscanerPantalla({
             zoomRef.current === 2 && !zoomHwRef.current ? 2 : 1
           );
         }
+        void enfocarContinuo(pista);
+        void aplicarZoom(pista, zoomRef.current).then((hw) => {
+          if (cancelado) return;
+          zoomHwRef.current = hw;
+          setZoomHw(hw);
+        });
       } catch {
         if (!cancelado) setCamara('denegada');
       }
@@ -202,13 +206,9 @@ export function EscanerPantalla({
   function pulso(codigo: string) {
     prepararSonido();
     prepararFeedback();
+    triggerFeedback('scan_success');
     setGolpe(codigo);
     window.setTimeout(() => setGolpe((actual) => (actual === codigo ? '' : actual)), 700);
-    try {
-      navigator.vibrate?.(80);
-    } catch {
-      /* sin vibración */
-    }
   }
 
   function reflejarVenta(producto: ProductoConteo, aporte: Aporte, signo: 1 | -1) {
@@ -261,7 +261,6 @@ export function EscanerPantalla({
         setDesconocido(lectura.codigo);
         setFormulario(null);
         setAviso('');
-        triggerFeedback('scan_warning');
         return;
       }
       setAviso(lectura.texto);
@@ -272,11 +271,9 @@ export function EscanerPantalla({
       setEsperando(lectura.pideSerie);
       setDesconocido(null);
       setAviso(lectura.texto);
-      triggerFeedback('scan_success');
       return;
     }
     aceptar(lectura.producto, lectura.aporte, lectura.texto);
-    triggerFeedback('scan_success');
   }
 
   encolarRef.current = encolar;
@@ -421,7 +418,14 @@ export function EscanerPantalla({
       const escrito = String(stockInicial).trim().replace(',', '.');
       const leido = Number(escrito);
       const qty = escrito === '' || !Number.isFinite(leido) ? 1 : Math.max(0, leido);
-      const producto = await crearConCodigo(desconocido, nombre, Number(precio || 0), ubicacion, qty);
+      const producto = await crearConCodigo(
+        desconocido,
+        nombre,
+        Number(precio || 0),
+        ubicacion,
+        qty,
+        Number(String(costo).replace(',', '.') || 0)
+      );
       recordar(producto);
       if (qty > 0) {
         aceptar(producto, { cantidad: qty, pesoKg: 0, importe: 0 }, producto.nombre, qty);
@@ -432,6 +436,7 @@ export function EscanerPantalla({
       }
       setNombre('');
       setPrecio('');
+      setCosto('');
       setStockInicial('1');
     } catch {
       setAviso('No se pudo crear el producto');
@@ -472,8 +477,11 @@ export function EscanerPantalla({
     modo === 'venta' ? (onConfirmarVenta ? 'Pasar a caja' : 'Listo') : modo === 'ingreso' ? 'Confirmar ingreso' : modo === 'traslado' ? `Mover a ${destino}` : 'Aplicar conteo';
 
   return (
-    <div className="fixed inset-0 z-[80] bg-black text-white" onPointerDown={() => prepararSonido()}>
-      <style>{`@keyframes escaner-linea { 0%,100%{ top: 14% } 50%{ top: 84% } }`}</style>
+    <div className="fixed inset-0 z-[80] bg-[#050505] text-white" onPointerDown={() => prepararSonido()}>
+      <style>{`
+        @keyframes escaner-linea { 0%,100%{ top: 12%; opacity: .35 } 50%{ top: 86%; opacity: 1 } }
+        @keyframes escaner-pulso { 0%{ transform: scale(.98); opacity: .2 } 100%{ transform: scale(1); opacity: 1 } }
+      `}</style>
       <video
         ref={videoRef}
         className="absolute inset-0 h-[100vh] w-[100vw] object-cover"
@@ -482,43 +490,50 @@ export function EscanerPantalla({
         muted
         autoPlay
       />
-      <div className={`pointer-events-none absolute inset-0 transition-colors duration-200 ${golpe ? 'bg-emerald-400/30' : 'bg-transparent'}`} />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_28%,rgba(0,0,0,0.55)_78%)]" />
+      <div className={`pointer-events-none absolute inset-0 transition-colors duration-200 ${golpe ? 'bg-emerald-400/25' : 'bg-transparent'}`} />
       {golpe ? (
-        <div className="pointer-events-none absolute inset-x-0 top-[22%] z-10 flex justify-center px-6">
-          <p className="max-w-full truncate rounded-2xl bg-emerald-400 px-4 py-2 font-mono text-[18px] font-semibold text-black shadow-lg">
+        <div className="pointer-events-none absolute inset-x-0 top-[18%] z-10 flex justify-center px-6" style={{ animation: 'escaner-pulso 180ms ease-out' }}>
+          <p className="max-w-full truncate rounded-full border border-emerald-200/40 bg-emerald-400 px-4 py-2 font-mono text-[16px] font-semibold tracking-tight text-black shadow-[0_12px_40px_rgba(16,185,129,0.35)]">
             {golpe}
           </p>
         </div>
       ) : null}
-      <div className="pointer-events-none absolute inset-0 flex items-center justify-center pb-44">
-        <div className="relative h-[34vh] w-[78vw] max-w-[420px]">
-          <span className="absolute left-0 top-0 h-8 w-8 border-l-[3px] border-t-[3px] border-white" />
-          <span className="absolute right-0 top-0 h-8 w-8 border-r-[3px] border-t-[3px] border-white" />
-          <span className="absolute bottom-0 left-0 h-8 w-8 border-b-[3px] border-l-[3px] border-white" />
-          <span className="absolute bottom-0 right-0 h-8 w-8 border-b-[3px] border-r-[3px] border-white" />
-          <span className="absolute left-4 right-4 h-0.5 bg-white shadow-[0_0_12px_rgba(255,255,255,0.8)]" style={{ animation: 'escaner-linea 1.6s ease-in-out infinite' }} />
+      <div className="pointer-events-none absolute inset-0 flex items-center justify-center pb-52">
+        <div className={`relative h-[32vh] w-[76vw] max-w-[400px] rounded-[28px] border transition-colors duration-200 ${golpe ? 'border-emerald-300/80' : 'border-white/15'}`}>
+          <span className={`absolute -left-px -top-px h-9 w-9 rounded-tl-[28px] border-l-[3px] border-t-[3px] ${golpe ? 'border-emerald-300' : 'border-white'}`} />
+          <span className={`absolute -right-px -top-px h-9 w-9 rounded-tr-[28px] border-r-[3px] border-t-[3px] ${golpe ? 'border-emerald-300' : 'border-white'}`} />
+          <span className={`absolute -bottom-px -left-px h-9 w-9 rounded-bl-[28px] border-b-[3px] border-l-[3px] ${golpe ? 'border-emerald-300' : 'border-white'}`} />
+          <span className={`absolute -bottom-px -right-px h-9 w-9 rounded-br-[28px] border-b-[3px] border-r-[3px] ${golpe ? 'border-emerald-300' : 'border-white'}`} />
+          <span
+            className={`absolute left-5 right-5 h-[2px] rounded-full ${golpe ? 'bg-emerald-300 shadow-[0_0_18px_rgba(110,231,183,0.95)]' : 'bg-white shadow-[0_0_16px_rgba(255,255,255,0.85)]'}`}
+            style={{ animation: 'escaner-linea 1.45s ease-in-out infinite' }}
+          />
+          <p className="absolute inset-x-0 -bottom-8 text-center text-[11px] font-medium tracking-[0.16em] text-white/70">
+            {camara === 'live' ? 'ALINEA EL CÓDIGO' : camara === 'denegada' ? 'CÁMARA EN PAUSA' : 'PREPARANDO'}
+          </p>
         </div>
       </div>
 
-      <header className="absolute inset-x-0 top-0 bg-black/50 px-3 pb-2 pt-[max(0.6rem,env(safe-area-inset-top))] backdrop-blur-md">
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={onCerrar} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-[18px]" aria-label="Cerrar">
+      <header className="absolute inset-x-0 top-0 bg-gradient-to-b from-black/80 via-black/45 to-transparent px-3 pb-8 pt-[max(0.7rem,env(safe-area-inset-top))]">
+        <div className="mx-auto flex max-w-3xl items-center gap-2">
+          <button type="button" onClick={onCerrar} className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/10 text-[20px] backdrop-blur-md" aria-label="Cerrar">
             ×
           </button>
-          <p className="min-w-[2.5rem] text-center text-[15px] font-semibold tabular-nums">{total}</p>
-          <div className="flex flex-1 justify-center gap-1">
+          <p className="min-w-[2.4rem] text-center text-[15px] font-semibold tabular-nums">{total}</p>
+          <div className="flex min-w-0 flex-1 justify-center gap-1 rounded-full border border-white/10 bg-black/25 p-1 backdrop-blur-md sm:flex-none">
             {(['Tienda', 'Almacén'] as const).map((lugar) => (
               <button
                 key={lugar}
                 type="button"
                 onClick={() => guardarUbicacion(lugar)}
-                className={`h-9 rounded-full px-3 text-[13px] font-medium ${ubicacion === lugar ? 'bg-white text-black' : 'bg-white/10 text-white'}`}
+                className={`h-9 rounded-full px-3 text-[13px] font-medium sm:px-4 ${ubicacion === lugar ? 'bg-white text-black' : 'text-white/80'}`}
               >
                 {lugar}
               </button>
             ))}
           </div>
-          <div className="flex shrink-0 rounded-full bg-white/10 p-0.5">
+          <div className="flex shrink-0 rounded-full border border-white/10 bg-black/25 p-0.5 backdrop-blur-md">
             {([1, 2] as const).map((nivel) => (
               <button
                 key={nivel}
@@ -532,35 +547,35 @@ export function EscanerPantalla({
             ))}
           </div>
           {torchOk ? (
-            <button type="button" onClick={() => void linterna(streamRef.current?.getVideoTracks()[0], !torchOn).then((ok) => ok && setTorchOn((v) => !v))} className={`h-11 rounded-full px-3 text-[13px] font-medium ${torchOn ? 'bg-amber-300 text-black' : 'bg-white/10'}`}>
+            <button type="button" onClick={() => void linterna(streamRef.current?.getVideoTracks()[0], !torchOn).then((ok) => ok && setTorchOn((v) => !v))} className={`h-11 rounded-full px-3 text-[13px] font-medium ${torchOn ? 'bg-amber-300 text-black' : 'border border-white/10 bg-white/10'}`}>
               Linterna
             </button>
           ) : (
             <span className="w-11" />
           )}
         </div>
-        <div className="mt-2 grid grid-cols-4 gap-1">
+        <div className="mx-auto mt-3 grid max-w-3xl grid-cols-4 gap-1 rounded-2xl border border-white/10 bg-black/30 p-1 backdrop-blur-md">
           {MODOS.map((m) => (
             <button
               key={m.id}
               type="button"
               aria-pressed={modo === m.id}
               onClick={() => cambiarModo(m.id)}
-              className={`h-10 rounded-xl text-[12px] font-semibold ${modo === m.id ? 'bg-white text-black' : 'bg-white/10 text-white'}`}
+              className={`h-10 rounded-xl text-[12px] font-semibold tracking-[0.02em] ${modo === m.id ? 'bg-white text-black' : 'text-white/75'}`}
             >
               {m.label}
             </button>
           ))}
         </div>
         {modo === 'traslado' ? (
-          <p className="mt-2 text-center text-[12px] text-white/80">
+          <p className="mt-2 text-center text-[12px] tracking-[0.04em] text-white/80">
             {ubicacion} → {destino}
           </p>
         ) : null}
       </header>
 
       {camara === 'denegada' ? (
-        <div className="absolute inset-x-6 top-36 rounded-2xl bg-black/70 p-4 text-center backdrop-blur-md">
+        <div className="absolute inset-x-6 top-40 rounded-[24px] border border-white/10 bg-black/70 p-5 text-center backdrop-blur-xl">
           <p className="text-[15px] font-medium">Activa la cámara para leer códigos</p>
           <button
             type="button"
@@ -591,16 +606,18 @@ export function EscanerPantalla({
         className="pointer-events-none absolute left-0 top-0 h-px w-px opacity-0"
       />
 
-      <section className="absolute inset-x-0 bottom-0 max-h-[48vh] overflow-y-auto rounded-t-3xl bg-black/85 px-4 pb-[max(0.8rem,env(safe-area-inset-bottom))] pt-4 backdrop-blur-md">
+      <section className="absolute inset-x-0 bottom-0 max-h-[50vh] overflow-y-auto rounded-t-[28px] border-t border-white/10 bg-[#0B0B0B]/92 px-4 pb-[max(0.9rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-18px_50px_rgba(0,0,0,0.45)] backdrop-blur-xl">
+        <div className="mx-auto w-full max-w-3xl">
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20" />
         {aviso ? <p className="mb-2 text-[13px] text-amber-100">{aviso}</p> : null}
         {esperando ? (
-          <p className="mb-2 rounded-xl bg-white/10 px-3 py-2 text-[13px]">
+          <p className="mb-2 rounded-2xl border border-white/10 bg-white/10 px-3 py-2 text-[13px]">
             Serie o IMEI de <span className="font-semibold">{esperando.nombre}</span>
           </p>
         ) : null}
 
         {desconocido ? (
-          <div className="mb-3 rounded-2xl bg-white p-4 text-[#1A1A1A]">
+          <div className="mb-3 rounded-[22px] bg-white p-4 text-[#1A1A1A] shadow-[0_10px_30px_rgba(0,0,0,0.18)]">
             <p className="text-[13px] font-medium text-[#616161]">Código no registrado</p>
             <p className="mt-1 break-all font-mono text-[16px] font-semibold">{desconocido}</p>
             {formulario === 'crear' ? (
@@ -625,16 +642,40 @@ export function EscanerPantalla({
                   enterKeyHint="next"
                   className="h-12 w-full rounded-xl border border-[#E3E3E3] px-3 text-[16px] outline-none"
                 />
-                <input
-                  value={precio}
-                  onChange={(e) => setPrecio(e.target.value)}
-                  name="pos-item-price"
-                  inputMode="decimal"
-                  placeholder="Precio S/"
-                  autoComplete="off"
-                  enterKeyHint="next"
-                  className="h-12 w-full rounded-xl border border-[#E3E3E3] px-3 text-[16px] outline-none tabular-nums"
-                />
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] font-medium text-[#616161]">Precio</span>
+                    <input
+                      value={precio}
+                      onChange={(e) => setPrecio(e.target.value)}
+                      name="pos-item-price"
+                      inputMode="decimal"
+                      placeholder="Precio S/"
+                      autoComplete="off"
+                      enterKeyHint="next"
+                      className="h-12 w-full rounded-xl border border-[#E3E3E3] px-3 text-[16px] outline-none tabular-nums"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] font-medium text-[#616161]">Costo</span>
+                    <input
+                      value={costo}
+                      onChange={(e) => setCosto(e.target.value)}
+                      name="pos-item-cost"
+                      inputMode="decimal"
+                      placeholder="Costo S/"
+                      autoComplete="off"
+                      enterKeyHint="next"
+                      aria-label="Costo del producto"
+                      className="h-12 w-full rounded-xl border border-[#E3E3E3] px-3 text-[16px] outline-none tabular-nums"
+                    />
+                  </label>
+                </div>
+                {Number(precio) > 0 && costo !== '' ? (
+                  <p className="text-[12px] tabular-nums text-[#616161]">
+                    Margen S/ {(Number(precio) - Number(String(costo).replace(',', '.') || 0)).toFixed(2)}
+                  </p>
+                ) : null}
                 <input
                   value={stockInicial}
                   onChange={(e) => setStockInicial(e.target.value)}
@@ -645,7 +686,7 @@ export function EscanerPantalla({
                   enterKeyHint="done"
                   className="h-12 w-full rounded-xl border border-[#E3E3E3] px-3 text-[16px] outline-none tabular-nums"
                 />
-                <button type="submit" disabled={busy} className="h-12 w-full rounded-xl bg-[#1A1A1A] text-[15px] font-semibold text-white disabled:opacity-50">
+                <button type="submit" disabled={busy} className="h-12 w-full rounded-2xl bg-[#1A1A1A] text-[15px] font-semibold text-white disabled:opacity-50">
                   Guardar en {ubicacion}
                 </button>
               </form>
@@ -663,10 +704,10 @@ export function EscanerPantalla({
               </div>
             ) : (
               <div className="mt-3 flex flex-col gap-2">
-                <button type="button" onClick={() => setFormulario('crear')} className="h-11 rounded-xl bg-[#1A1A1A] text-[14px] font-semibold text-white">
+                <button type="button" onClick={() => setFormulario('crear')} className="h-12 rounded-2xl bg-[#1A1A1A] text-[14px] font-semibold text-white">
                   Crear producto nuevo
                 </button>
-                <button type="button" onClick={() => setFormulario('asociar')} className="h-11 rounded-xl bg-[#F1F2F4] text-[14px] font-medium">
+                <button type="button" onClick={() => setFormulario('asociar')} className="h-12 rounded-2xl bg-[#F1F2F4] text-[14px] font-medium">
                   Vincular a producto existente
                 </button>
               </div>
@@ -736,7 +777,10 @@ export function EscanerPantalla({
             ) : null}
           </div>
         ) : (
-          <p className="text-[14px] text-white/70">{camara === 'live' ? 'Apunta al código. La lectura es continua.' : 'Preparando la cámara…'}</p>
+          <div>
+            <p className="text-[11px] font-semibold tracking-[0.14em] text-white/45">LECTURA CONTINUA</p>
+            <p className="mt-1 text-[15px] text-white/80">{camara === 'live' ? 'Apunta al código. El teléfono vibra al leerlo.' : camara === 'denegada' ? 'Activa la cámara o escribe el código.' : 'Preparando la cámara…'}</p>
+          </div>
         )}
 
         <div className="mt-3 flex items-end justify-between gap-3">
@@ -762,7 +806,7 @@ export function EscanerPantalla({
           </button>
         ) : null}
 
-        <button type="button" disabled={busy || !lineas.length || Boolean(desconocido) || Boolean(esperando)} onClick={() => void confirmar()} className="feedback-hit mt-3 h-12 w-full rounded-2xl bg-white text-[15px] font-semibold text-black disabled:opacity-40">
+        <button type="button" disabled={busy || !lineas.length || Boolean(desconocido) || Boolean(esperando)} onClick={() => void confirmar()} className="feedback-hit mt-3 h-12 w-full rounded-2xl bg-white text-[15px] font-semibold tracking-tight text-black disabled:opacity-40">
           {busy ? 'Aplicando…' : textoConfirmar}
         </button>
 
@@ -776,14 +820,15 @@ export function EscanerPantalla({
               setManual(false);
             }}
           >
-            <input value={manualCodigo} onChange={(e) => setManualCodigo(e.target.value)} autoFocus placeholder="Código" className="h-11 flex-1 rounded-xl bg-white px-3 font-mono text-[15px] text-black outline-none" />
-            <button type="submit" className="h-11 rounded-xl bg-white/15 px-4 text-[14px] font-medium">Buscar</button>
+            <input value={manualCodigo} onChange={(e) => setManualCodigo(e.target.value)} autoFocus placeholder="Código" className="h-12 flex-1 rounded-2xl bg-white px-3 font-mono text-[15px] text-black outline-none" />
+            <button type="submit" className="h-12 rounded-2xl bg-white px-4 text-[14px] font-semibold text-black">Buscar</button>
           </form>
         ) : (
-          <button type="button" onClick={() => setManual(true)} className="mt-3 text-[12px] text-white/60 underline-offset-2 hover:underline">
+          <button type="button" onClick={() => setManual(true)} className="mt-3 w-full text-center text-[12px] font-medium tracking-[0.04em] text-white/55">
             Ingresar código manual
           </button>
         )}
+        </div>
       </section>
     </div>
   );

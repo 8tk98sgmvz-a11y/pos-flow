@@ -791,6 +791,13 @@ export async function efectivoDelDiaLedger(cuentaId: string, dia = diaNegocio())
   return netoDeudor(caja);
 }
 
+/** Saldo actual del cajón. El arqueo cuadra contra este número, no contra el flujo de hoy. */
+export async function efectivoCajaLedger(cuentaId: string) {
+  await asegurarLibros(cuentaId);
+  const caja = await saldoCuenta(cuentaId, CUENTAS.CAJA);
+  return netoDeudor(caja);
+}
+
 export async function cifrasPeriodo(cuentaId: string, desde?: string, hasta?: string) {
   const saldo = await saldosPorCuenta(cuentaId, desde, hasta);
   const caja = netoDeudor(saldo(CUENTAS.CAJA));
@@ -1092,20 +1099,23 @@ export async function cifrasInicio(cuentaId: string) {
   const hoy = diaNegocio();
   const dia = await cifrasPeriodo(cuentaId, hoy, hoy);
   const libro = await leerLibro(cuentaId);
-  const cajaHoy = dia.efectivo;
-  const billeterasHoy = dia.billeteras;
+  const cuentas = libro.saldos.cuentas;
+  const cajaActual = money(Number(cuentas.EFECTIVO || 0));
+  const billeterasActual = money(
+    Number(cuentas.BCP || 0) + Number(cuentas.BBVA || 0) + Number(cuentas.INTERBANK || 0)
+  );
   return {
-    cajon: cajaHoy,
-    efectivoEnCaja: cajaHoy,
-    billeterasLiquidadas: billeterasHoy,
+    cajon: cajaActual,
+    efectivoEnCaja: cajaActual,
+    billeterasLiquidadas: billeterasActual,
     liquidadoPasarela: dia.banco,
     porLiquidarPasarela: libro.flujo.porLiquidar,
-    digitalHoy: money(billeterasHoy + dia.banco),
+    digitalHoy: money(dia.billeteras + dia.banco),
     ventasHoy: dia.cobradasN,
     ventasMontoHoy: dia.ventasCobradas,
     entradasHoy: money(dia.ventasCobradas + dia.aportes),
     salidasHoy: money(dia.gastos + dia.retiros),
-    saldoDisponible: money(cajaHoy + billeterasHoy),
+    saldoDisponible: money(cajaActual + billeterasActual),
     porCobrarFiado: libro.periodo.cxc,
     fiadosHoy: dia.fiadosN,
     cxcTotal: libro.periodo.cxc,

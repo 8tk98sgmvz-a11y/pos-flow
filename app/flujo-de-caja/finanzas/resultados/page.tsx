@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { FlujoTotales } from '@/components/dashboard/flujo-totales';
 import { EstadosFinancieros, type LibroFinanzas } from '@/components/dashboard/estados-financieros';
 import { FinanzasPantalla } from '@/components/finanzas/finanzas-pantalla';
+import type { SaldosCuentas } from '@/lib/cuentas-banco';
+import type { CuadreCuentas } from '@/lib/flujo/cuadre';
 import { onLive } from '@/lib/live';
 
 type LibroVista = LibroFinanzas & {
@@ -16,6 +18,8 @@ type LibroVista = LibroFinanzas & {
     fiadosN: number;
     cobradas: number;
   };
+  saldos?: { cuentas?: Partial<SaldosCuentas> };
+  cuadreCuentas?: CuadreCuentas;
 };
 
 const VACIO: LibroVista = {
@@ -75,12 +79,23 @@ export default function ResultadosFinanzasPage() {
       <FlujoTotales
         enCaja={libro.tarjetas.efectivo}
         billeteras={libro.tarjetas.billeteras}
+        cuentas={
+          libro.saldos?.cuentas
+            ? {
+                EFECTIVO: Number(libro.saldos.cuentas.EFECTIVO || 0),
+                BCP: Number(libro.saldos.cuentas.BCP || 0),
+                BBVA: Number(libro.saldos.cuentas.BBVA || 0),
+                INTERBANK: Number(libro.saldos.cuentas.INTERBANK || 0),
+              }
+            : undefined
+        }
         cobradas={libro.tarjetas.cobradas}
         porLiquidarNeto={libro.tarjetas.porLiquidar}
         porLiquidarBruto={libro.tarjetas.porLiquidar}
         comisiones={libro.tarjetas.comisiones}
         fiadosMonto={libro.tarjetas.fiados}
         fiadosN={libro.tarjetas.fiadosN}
+        cuadreCuentas={libro.cuadreCuentas}
       />
       <EstadosFinancieros libro={libro} tab={tab} onTab={setTab} />
     </FinanzasPantalla>

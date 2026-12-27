@@ -67,18 +67,18 @@ function cuadro(video: HTMLVideoElement, acercar: number) {
 
 let lienzo: HTMLCanvasElement | null = null;
 
-function pintar(video: HTMLVideoElement, acercar: number) {
+function pintar(video: HTMLVideoElement, acercar: number, reforzar = false) {
   if (!lienzo) lienzo = document.createElement('canvas');
   const canvas = lienzo;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const ctx = canvas.getContext('2d', { willReadFrequently: reforzar });
   if (!ctx || video.readyState < 2 || video.videoWidth < 1) return null;
   const { cw, ch, sx, sy } = cuadro(video, acercar);
-  const dw = acercar >= 2 ? 960 : 720;
+  const dw = acercar >= 2 ? 800 : 640;
   const dh = Math.max(1, Math.round((dw * ch) / cw));
   canvas.width = dw;
   canvas.height = dh;
   ctx.drawImage(video, sx, sy, cw, ch, 0, 0, dw, dh);
-  contraste(ctx, dw, dh);
+  if (reforzar) contraste(ctx, dw, dh);
   return canvas;
 }
 
@@ -100,13 +100,14 @@ async function leerConZxing(
     BarcodeFormat.CODE_39,
     BarcodeFormat.QR_CODE,
   ]);
-  hints.set(DecodeHintType.TRY_HARDER, true);
   const reader = new BrowserMultiFormatReader(hints);
   let vivo = true;
+  let cuadroN = 0;
 
   const tick = () => {
     if (!vivo) return;
-    const canvas = pintar(video, acercar());
+    cuadroN += 1;
+    const canvas = pintar(video, acercar(), cuadroN % 4 === 0);
     if (canvas) {
       try {
         const value = reader.decodeFromCanvas(canvas).getText()?.trim();
@@ -115,7 +116,7 @@ async function leerConZxing(
         /* el cuadro no trae un código */
       }
     }
-    if (vivo) window.setTimeout(tick, 90);
+    if (vivo) window.requestAnimationFrame(tick);
   };
   tick();
   return { stop: () => { vivo = false; } };
@@ -130,8 +131,10 @@ export async function leerVideo(
   const nativo = soportaNativo() ? detectorNativo() : null;
   if (nativo) {
     let vivo = true;
+    let ocupado = false;
     const tick = async () => {
-      if (!vivo) return;
+      if (!vivo || ocupado) return;
+      ocupado = true;
       try {
         if (video.readyState >= 2) {
           const fuente = acercar() >= 2 ? pintar(video, 2) || video : video;
@@ -141,8 +144,10 @@ export async function leerVideo(
         }
       } catch {
         /* frame sin código */
+      } finally {
+        ocupado = false;
+        if (vivo) window.requestAnimationFrame(() => void tick());
       }
-      if (vivo) window.setTimeout(() => void tick(), 70);
     };
     void tick();
     return { stop: () => { vivo = false; } };

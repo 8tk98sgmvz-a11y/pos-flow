@@ -5,8 +5,10 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { FlujoShell } from '@/components/dashboard/flujo-shell';
 import { MovimientosLista } from '@/components/dashboard/flujo-movimientos';
+import { FastBackLink } from '@/components/shell/FastBackLink';
 import { Text } from '@/components/ui';
 import { filtrarPorFecha, rangoConsulta } from '@/lib/flujo/filtrar';
+import { FLUJO_RUTAS } from '@/lib/flujo/rutas';
 import { useFlujo } from '@/lib/flujo/use-flujo';
 
 function Puntos() {
@@ -40,8 +42,9 @@ function MovimientosFlujo() {
   const filtro = consulta ? `?desde=${consulta.desde}&hasta=${consulta.hasta}` : '';
 
   return (
-    <FlujoShell>
-      <div className="mb-ds-4 flex items-center justify-between gap-ds-3">
+    <FlujoShell title="Movimientos">
+      <FastBackLink href={FLUJO_RUTAS.hub}>← Flujo de Caja</FastBackLink>
+      <div className="mb-ds-4 mt-4 flex items-center justify-between gap-ds-3">
         <Text as="h2" variant="headline">
           Movimientos
         </Text>

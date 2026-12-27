@@ -63,6 +63,7 @@ export function usePos() {
   const [costo, setCosto] = useState('');
   const [stock, setStock] = useState('');
   const [sku, setSku] = useState('');
+  const [barcode, setBarcode] = useState('');
   const [imagen, setImagen] = useState('');
 
   const [productos, setProductos] = useState<ProductoPos[]>([]);
@@ -355,8 +356,8 @@ export function usePos() {
       stock: ubicacion === 'Almacén' ? stockAlmacen : stockTienda,
       stockTienda,
       stockAlmacen,
-      sku: sku.trim() || existente?.sku || '',
-      barcode: existente?.barcode,
+      sku: sku.trim() || existente?.sku || barcode.trim(),
+      barcode: barcode.trim() || existente?.barcode || sku.trim(),
       imagen: imagen || existente?.imagen || '',
     };
     try {
@@ -378,6 +379,7 @@ export function usePos() {
     setCosto('');
     setStock('');
     setSku('');
+    setBarcode('');
     setImagen('');
     setToast(existente ? 'Stock actualizado' : 'Producto guardado');
     pingLive();
@@ -730,6 +732,29 @@ export function usePos() {
     setStock,
     sku,
     setSku,
+    barcode,
+    setBarcode,
+    aplicarCodigoProducto: (codigo: string) => {
+      const limpio = codigo.trim();
+      if (!limpio) return;
+      const hallado = productos.find((p) => {
+        const skuP = String(p.sku || '').trim().toLowerCase();
+        const barP = String(p.barcode || '').trim().toLowerCase();
+        return skuP === limpio.toLowerCase() || barP === limpio.toLowerCase();
+      });
+      if (hallado) {
+        setNombre(hallado.nombre);
+        setPrecio(String(hallado.precio || ''));
+        setCosto(hallado.costo ? String(hallado.costo) : '');
+        setSku(hallado.sku || limpio);
+        setBarcode(hallado.barcode || limpio);
+        setToast('Producto encontrado. Revisa costo y stock.');
+        return;
+      }
+      setSku(limpio);
+      setBarcode(limpio);
+      setToast('Código listo. Completa nombre, precio y costo.');
+    },
     handleImageChange,
     handleGuardarProducto,
     fiadoOpen,
