@@ -206,10 +206,8 @@ function hapticoIOS() {
 }
 
 function vibrarEscaneo() {
-  vibrar([220, 50, 280, 40, 360]);
+  vibrar(30);
   hapticoIOS();
-  window.setTimeout(hapticoIOS, 70);
-  window.setTimeout(hapticoIOS, 150);
 }
 
 function flash(evento: FeedbackEvent) {
@@ -232,9 +230,7 @@ export function triggerFeedback(evento: FeedbackEvent) {
     const ac = audio();
     const t = ac.currentTime;
     if (evento === 'scan_success') {
-      beepFuerte(ac, t, 1760, 0.12, 1);
-      beepFuerte(ac, t + 0.13, 2340, 0.16, 1);
-      beepFuerte(ac, t + 0.3, 2790, 0.18, 1);
+      golpe(ac, t, 1880, 0.07, 0.05, 'sine');
     }
     else if (evento === 'scan_warning') {
       golpe(ac, t, 420, 0.04, 0.08, 'square');

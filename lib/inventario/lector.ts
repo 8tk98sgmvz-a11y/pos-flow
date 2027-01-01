@@ -5,7 +5,7 @@ export const ZOOM_BASE = 1;
 export const ZOOM_MAX = 8;
 export const ZOOM_PASOS = [0.5, 1, 2, 4, 8] as const;
 
-const DEBOUNCE_MS = 320;
+const DEBOUNCE_MS = 280;
 
 type Detector = {
   detect: (source: CanvasImageSource) => Promise<Array<{ rawValue?: string }>>;
@@ -40,7 +40,7 @@ export function zoomCercano(nivel: number) {
       dist = d;
     }
   }
-  return dist <= 0.12 ? mejor : limitarZoom(nivel);
+  return dist <= 0.2 ? mejor : limitarZoom(nivel);
 }
 
 function soportaNativo() {
@@ -85,7 +85,7 @@ function pintar(video: HTMLVideoElement, acercar: number) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx || video.readyState < 2 || video.videoWidth < 1) return null;
   const { cw, ch, sx, sy } = cuadro(video, acercar);
-  const dw = acercar >= 2 ? 720 : 560;
+  const dw = acercar >= 2 ? 640 : 480;
   const dh = Math.max(1, Math.round((dw * ch) / cw));
   if (canvas.width !== dw) canvas.width = dw;
   if (canvas.height !== dh) canvas.height = dh;
@@ -159,7 +159,7 @@ function leerConWorker(canvas: HTMLCanvasElement) {
     const timer = window.setTimeout(() => {
       workerPendiente.delete(id);
       resolve('');
-    }, 180);
+    }, 260);
     workerPendiente.set(id, (texto) => {
       window.clearTimeout(timer);
       resolve(texto);
